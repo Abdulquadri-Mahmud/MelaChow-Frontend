@@ -28,7 +28,7 @@ import { useSearchParams } from "next/navigation";
 import FreeDeliveryBadge from "@/components/ui/FreeDeliveryBadge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNearbyVendors } from "@/app/lib/userApi";
-import { getDeliveryEtaLabel } from "@/app/lib/deliveryEta";
+import { getCoordinates, getDeliveryEtaLabel } from "@/app/lib/deliveryEta";
 import { getVendorOpenAndCloseStatus } from "@/app/lib/vendor-time/OpenOrClose";
 import { useLocationStore } from "@/app/store/userLocationStore";
 import { ANALYTICS_EVENTS, trackEvent } from "@/app/lib/analytics/posthog";
@@ -259,6 +259,10 @@ export default function VendorList({ user }) {
     searchParams.get("promo") === "free-delivery";
   const customerAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
   const customerAddressId = customerAddress?._id || customerAddress?.id || null;
+  const customerCoords = getCoordinates(customerAddress);
+  const resolvedCity = userLocation?.city || customerAddress?.city || customerAddress?.cityName || "";
+  const resolvedState = userLocation?.state || customerAddress?.state || customerAddress?.stateName || "";
+  const canQueryNearby = Boolean(customerAddressId || customerCoords || (resolvedCity && resolvedState));
 
   React.useEffect(() => {
     setMounted(true);
@@ -271,10 +275,16 @@ export default function VendorList({ user }) {
   }, [user, syncWithUserAddress]);
 
   const { data: responseData, isLoading, isError } = useQuery({
-    queryKey: ["vendors-nearby", userLocation?.city, userLocation?.state, customerAddressId],
+    queryKey: ["vendors-nearby", resolvedCity, resolvedState, customerAddressId, customerCoords?.lat, customerCoords?.lng],
     queryFn: () =>
-      getNearbyVendors({ city: userLocation.city, state: userLocation.state, addressId: customerAddressId }),
-    enabled: !!userLocation?.city && !!userLocation?.state && mounted,
+      getNearbyVendors({
+        city: resolvedCity || undefined,
+        state: resolvedState || undefined,
+        addressId: customerAddressId || undefined,
+        lat: customerCoords?.lat,
+        lng: customerCoords?.lng,
+      }),
+    enabled: canQueryNearby && mounted,
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     refetchInterval: 5 * 60 * 1000,
@@ -332,8 +342,14 @@ export default function VendorList({ user }) {
 
 
   const { topRatedVendors, nearbyVendors } = useMemo(() => {
-    const byRating = (a, b) => b.rating - a.rating;
-    const topRated = allVendors.filter((v) => v.rating >= 4.0).sort(byRating).slice(0, 10);
+    const byRating = (a, b) =>
+      Number(b.rating || 0) - Number(a.rating || 0) ||
+      Number(b.ratingCount || 0) - Number(a.ratingCount || 0);
+    // Calculate Top Rated strictly from restaurants within the admin-configured discovery distance km
+    const ratedHigh = allVendors.filter((v) => Number(v.rating || 0) >= 4.0).sort(byRating).slice(0, 10);
+    const topRated = ratedHigh.length > 0
+      ? ratedHigh
+      : allVendors.filter((v) => Number(v.rating || 0) > 0).sort(byRating).slice(0, 10);
 
     return {
       topRatedVendors: topRated,

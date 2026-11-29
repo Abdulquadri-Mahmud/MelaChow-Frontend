@@ -37,14 +37,20 @@ export default function AllRestaurants() {
 
     // Use cookie-based authentication via useUserStorage
     const { user, isLoading: isUserLoading } = useUserStorage();
-    const defaultAddr = useMemo(() => user?.addresses?.find((a) => a.isDefault), [user]);
+    const defaultAddr = useMemo(() => user?.addresses?.find((a) => a.isDefault) || user?.addresses?.[0], [user]);
+    const defaultAddrId = defaultAddr?._id || defaultAddr?.id || null;
+    const defaultLat = defaultAddr?.coordinates?.lat ?? defaultAddr?.latitude;
+    const defaultLng = defaultAddr?.coordinates?.lng ?? defaultAddr?.longitude;
 
     const { data: responseData, isLoading, isError, refetch } = useQuery({
-        queryKey: ["vendors-marketplace", defaultAddr?.city, defaultAddr?.state],
+        queryKey: ["vendors-marketplace", defaultAddr?.city, defaultAddr?.state, defaultAddrId, defaultLat, defaultLng],
         queryFn: () => defaultAddr
             ? getNearbyVendors({
-                city: defaultAddr.city,
-                state: defaultAddr.state,
+                city: defaultAddr.city || defaultAddr.cityName,
+                state: defaultAddr.state || defaultAddr.stateName,
+                addressId: defaultAddrId || undefined,
+                lat: defaultLat,
+                lng: defaultLng,
             })
             : getAllVendors(),
         enabled: !isUserLoading,

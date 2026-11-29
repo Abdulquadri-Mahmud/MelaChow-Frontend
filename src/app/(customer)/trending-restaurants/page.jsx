@@ -36,22 +36,28 @@ export default function TrendingRestaurants() {
     });
 
     const user = userData?.user;
-    const defaultAddr = useMemo(() => user?.addresses?.find((a) => a.isDefault), [user]);
+    const defaultAddr = useMemo(() => user?.addresses?.find((a) => a.isDefault) || user?.addresses?.[0], [user]);
+    const defaultAddrId = defaultAddr?._id || defaultAddr?.id || null;
+    const defaultLat = defaultAddr?.coordinates?.lat ?? defaultAddr?.latitude;
+    const defaultLng = defaultAddr?.coordinates?.lng ?? defaultAddr?.longitude;
 
     const { data: vendors = [], isLoading, isError, error, refetch } = useQuery({
-        queryKey: ["trending-restaurants", defaultAddr?.city, defaultAddr?.state],
+        queryKey: ["trending-restaurants", defaultAddr?.city, defaultAddr?.state, defaultAddrId, defaultLat, defaultLng],
         queryFn: async () => {
-            if (!defaultAddr?.city || !defaultAddr?.state) {
+            const hasCoords = defaultLat != null && defaultLng != null && Number.isFinite(Number(defaultLat)) && Number.isFinite(Number(defaultLng));
+            if (!defaultAddrId && !hasCoords && (!defaultAddr?.city || !defaultAddr?.state)) {
                 const err = new Error("Missing location");
-                err.response = { data: { message: "Please provide both city and state query parameters." } };
+                err.response = { data: { message: "Please select a delivery address." } };
                 throw err;
             }
             try {
-                // Using /user/vendors/nearby but treating them as the 'trending' set for this view
+                // Using /user/vendors/nearby so trending/top-rated is distance-based within admin's discovery km
                 const res = await axios.get(`${baseUrl}/user/vendors/nearby`, {
                     params: {
-                        city: defaultAddr.city,
-                        state: defaultAddr.state,
+                        ...(defaultAddr?.city ? { city: defaultAddr.city } : {}),
+                        ...(defaultAddr?.state ? { state: defaultAddr.state } : {}),
+                        ...(defaultAddrId ? { addressId: defaultAddrId } : {}),
+                        ...(hasCoords ? { lat: Number(defaultLat), lng: Number(defaultLng) } : {}),
                     },
                     withCredentials: true, // ✅ Use cookie-based auth
                 });

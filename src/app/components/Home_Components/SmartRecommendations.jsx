@@ -163,9 +163,15 @@ export default function SmartRecommendations({ user }) {
     const targetState = userLocation?.state || customerAddress?.state || customerAddress?.stateName || "";
 
     const { data: nearbyData } = useQuery({
-        queryKey: ["vendors-nearby", userLocation?.city, userLocation?.state, customerAddressId],
-        queryFn: () => getNearbyVendors({ city: userLocation.city, state: userLocation.state, addressId: customerAddressId }),
-        enabled: Boolean(userLocation?.city && userLocation?.state),
+        queryKey: ["vendors-nearby", targetCity, targetState, customerAddressId, customerCoords?.lat, customerCoords?.lng],
+        queryFn: () => getNearbyVendors({
+            city: targetCity || undefined,
+            state: targetState || undefined,
+            addressId: customerAddressId || undefined,
+            lat: customerCoords?.lat,
+            lng: customerCoords?.lng,
+        }),
+        enabled: Boolean(customerAddressId || customerCoords || (targetCity && targetState)),
         staleTime: 5 * 60 * 1000,
         gcTime: 10 * 60 * 1000,
     });

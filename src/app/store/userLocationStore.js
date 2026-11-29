@@ -21,9 +21,9 @@ export const useLocationStore = create((set, get) => ({
     },
 
     syncWithUserAddress: (user) => {
-        if (!user || !user.addresses) return;
+        if (!user || !Array.isArray(user.addresses) || user.addresses.length === 0) return;
 
-        const defaultAddr = user.addresses.find((a) => a.isDefault);
+        const defaultAddr = user.addresses.find((a) => a.isDefault) || user.addresses[0];
         const city = defaultAddr?.city || defaultAddr?.cityName;
         const state = defaultAddr?.state || defaultAddr?.stateName;
 
