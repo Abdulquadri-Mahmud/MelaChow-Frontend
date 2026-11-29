@@ -11,6 +11,15 @@ export const nativeVoiceCall = {
     return Capacitor.isNativePlatform();
   },
 
+  async syncSystemBarsTheme(isDark) {
+    if (!VoiceCallNative || typeof VoiceCallNative.setSystemBarsTheme !== "function") return;
+    try {
+      await VoiceCallNative.setSystemBarsTheme({ isDark: Boolean(isDark) });
+    } catch (err) {
+      console.warn("[Theme] Native setSystemBarsTheme failed:", err?.message || err);
+    }
+  },
+
   async requestAudioPermission() {
     if (!VoiceCallNative) return { granted: true };
     try {

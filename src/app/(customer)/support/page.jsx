@@ -26,7 +26,7 @@ const SupportCategory = ({ icon: Icon, title, description, href, delay }) => (
   >
     <Link
       href={href}
-      className="flex flex-col p-5 bg-white dark:bg-zinc-900 rounded-2xl shadow-sm border border-zinc-100 dark:border-zinc-800 hover:border-orange-500/30 hover:shadow-md transition-all group h-full"
+      className="flex flex-col p-5 bg-white dark:bg-zinc-900 rounded-2xl shadow-sm border border-orange-100/80 dark:border-zinc-800 hover:border-orange-400/60 hover:shadow-md hover:shadow-orange-500/10 transition-all group h-full"
     >
       <div className="w-10 h-10 rounded-full bg-orange-50 dark:bg-orange-900/10 flex items-center justify-center text-orange-600 mb-4 group-hover:scale-110 transition-transform">
         <Icon size={20} />
@@ -42,9 +42,9 @@ const SupportCategory = ({ icon: Icon, title, description, href, delay }) => (
 const ContactOption = ({ icon: Icon, title, subtitle, href = "#" }) => (
   <Link
     href={href}
-    className="flex items-center gap-4 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 hover:bg-white hover:shadow-sm border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 transition-all group"
+    className="flex items-center gap-4 p-4 rounded-xl bg-orange-50/40 dark:bg-zinc-800/50 hover:bg-white dark:hover:bg-zinc-800 hover:shadow-sm border border-orange-100/80 dark:border-zinc-800 hover:border-orange-300 dark:hover:border-orange-500/40 transition-all group"
   >
-    <div className="w-10 h-10 rounded-full bg-white dark:bg-zinc-800 border border-zinc-100 dark:border-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-400 group-hover:text-orange-600 transition-colors">
+    <div className="w-10 h-10 rounded-full bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 flex items-center justify-center text-orange-600 dark:text-orange-400 group-hover:bg-orange-500 group-hover:text-white transition-colors">
       <Icon size={18} />
     </div>
     <div className="flex-1">
@@ -150,7 +150,7 @@ export default function Support() {
             <h3 className="font-bold text-zinc-800 dark:text-zinc-200 text-sm">Quick Actions</h3>
           </div>
 
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl p-2 shadow-sm border border-zinc-100 dark:border-zinc-800 space-y-1">
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl p-2 shadow-sm border border-orange-100/80 dark:border-zinc-800 space-y-1">
             <Link
               href="/get-help"
               className="flex items-center justify-between p-4 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-2xl transition-colors group"

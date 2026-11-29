@@ -166,21 +166,21 @@ function OrdersContent() {
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-2 md:p-4">
         {/* Custom Tabs */}
-        <div className="flex bg-zinc-200/50 dark:bg-zinc-800/50 p-1 rounded w-full max-w-md mx-auto mb-6 sticky top-[72px] z-20 backdrop-blur-md">
+        <div className="flex bg-orange-50/80 dark:bg-zinc-800/70 border border-orange-200/70 dark:border-orange-500/20 p-1 rounded w-full max-w-md mx-auto mb-6 sticky top-[72px] z-20 backdrop-blur-md">
           <button
             onClick={() => {
               setActiveTab("cart");
               swiperInstance?.slideTo(0);
             }}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded text-sm font-semibold transition-all duration-200 ${activeTab === "cart"
-              ? "bg-white dark:bg-zinc-700 text-orange-600 shadow-sm"
+              ? "bg-orange-600 text-white shadow-sm shadow-orange-500/25"
               : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
               }`}
           >
             <ShoppingCart size={16} />
             Cart
             {cart.length > 0 && (
-              <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[9px] ${activeTab === 'cart' ? 'bg-orange-100/80 text-orange-600' : 'bg-zinc-300/40 text-zinc-500'}`}>
+              <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[9px] ${activeTab === 'cart' ? 'bg-white/20 text-white' : 'bg-orange-100/80 dark:bg-zinc-700 text-orange-600 dark:text-orange-400'}`}>
                 {cart.length}
               </span>
             )}
@@ -191,14 +191,14 @@ function OrdersContent() {
               swiperInstance?.slideTo(1);
             }}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded text-sm font-semibold transition-all duration-200 ${activeTab === "orders"
-              ? "bg-white dark:bg-zinc-700 text-orange-600 shadow-sm"
+              ? "bg-orange-600 text-white shadow-sm shadow-orange-500/25"
               : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
               }`}
           >
             <Package size={16} />
             Orders
             {orders.length > 0 && (
-              <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[9px] ${activeTab === 'orders' ? 'bg-orange-100/80 text-orange-600' : 'bg-zinc-300/40 text-zinc-500'}`}>
+              <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[9px] ${activeTab === 'orders' ? 'bg-white/20 text-white' : 'bg-orange-100/80 dark:bg-zinc-700 text-orange-600 dark:text-orange-400'}`}>
                 {orders.length}
               </span>
             )}
@@ -227,10 +227,10 @@ function OrdersContent() {
                        <ShoppingCart className="text-orange-500" size={32} strokeWidth={1.5} />
                      </div>
                      <h3 className="text-xl font-medium italic uppercase tracking-tight text-zinc-900 dark:text-white">Your bag is empty</h3>
-                     <p className="text-zinc-500 text-xs mt-2 max-w-[200px] mx-auto font-medium">Looks like you haven't added any deliciousness yet.</p>
+                     <p className="text-zinc-500 text-xs mt-2 max-w-[200px] mx-auto font-medium">Looks like you haven&apos;t added any deliciousness yet.</p>
                      <button
                        onClick={() => router.push("/")}
-                       className="mt-8 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-8 py-3 rounded text-xs font-medium uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-xl shadow-zinc-200 dark:shadow-none"
+                       className="mt-8 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-400 hover:to-orange-600 text-white px-8 py-3 rounded text-xs font-medium uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-xl shadow-orange-500/25"
                      >
                        Browse Food
                      </button>
@@ -244,7 +244,7 @@ function OrdersContent() {
                          const plateItems = [...group.items].sort((first, second) => String(first.meal_group_label || "Person 1").localeCompare(String(second.meal_group_label || "Person 1")));
 
                          return (
-                         <div key={vendorId} className="bg-white dark:bg-zinc-900 rounded-[8px] p-2.5 sm:p-3 border border-zinc-100 dark:border-zinc-800 shadow-sm overflow-hidden relative">
+                         <div key={vendorId} className="bg-white dark:bg-zinc-900 rounded-[8px] p-2.5 sm:p-3 border border-orange-100/90 border-t-2 border-t-orange-500 dark:border-zinc-800 dark:border-t-orange-500/80 shadow-sm overflow-hidden relative">
                            {/* Store Header */}
                            <div className="flex justify-between items-center mb-3 pb-3 border-b border-zinc-50 dark:border-zinc-800">
                              <div className="flex items-center gap-2">
@@ -404,7 +404,7 @@ function OrdersContent() {
                                  });
                                  router.push(`/checkout?restaurantId=${encodeURIComponent(vendorId)}`);
                                }}
-                               className="h-11 px-5 rounded bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[10px] font-medium uppercase tracking-widest flex items-center gap-2 active:scale-95 transition-all shadow-lg dark:shadow-none"
+                               className="h-11 px-5 rounded bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-400 hover:to-orange-600 text-white text-[10px] font-semibold uppercase tracking-widest flex items-center gap-2 active:scale-95 transition-all shadow-lg shadow-orange-500/25"
                              >
                                Checkout
                                <ArrowRight size={14} />
@@ -441,7 +441,7 @@ function OrdersContent() {
                      <div className="w-24 h-24 bg-orange-50 dark:bg-orange-500/10 rounded-full flex items-center justify-center mb-6">
                        <AlertCircle className="text-orange-500" size={48} />
                      </div>
-                     <h3 className="text-2xl font-semibold text-zinc-900 dark:text-white mb-2">Couldn't Load Your Orders</h3>
+                     <h3 className="text-2xl font-semibold text-zinc-900 dark:text-white mb-2">Couldn&apos;t Load Your Orders</h3>
                      <p className="text-zinc-500 dark:text-zinc-400 mb-8 max-w-sm">
                        Something went wrong on our end. Your orders are safe — please try again.
                      </p>
@@ -500,7 +500,7 @@ function OrdersContent() {
                      <div
                        key={order._id}
                        onClick={() => router.push(`/track-orders/${order.orderId}`)}
-                       className="group cursor-pointer rounded-xl border border-zinc-100 bg-white p-2.5 transition-all hover:border-orange-100 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+                       className="group cursor-pointer rounded-xl border border-orange-100/80 bg-white p-2.5 transition-all hover:border-orange-300 hover:shadow-sm hover:shadow-orange-500/10 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-orange-500/40"
                      >
                        <div className="mb-2 flex items-center justify-between gap-2">
                          <div className="min-w-0">
@@ -547,7 +547,7 @@ function OrdersContent() {
                          </div>
                          <div className="text-right">
                            <p className="text-[9px] font-medium text-zinc-400">Amount paid</p>
-                           <p className="text-xs font-semibold text-zinc-900 dark:text-white">₦{order.total?.toLocaleString()}</p>
+                           <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">₦{order.total?.toLocaleString()}</p>
                          </div>
                        </div>
                      </div>

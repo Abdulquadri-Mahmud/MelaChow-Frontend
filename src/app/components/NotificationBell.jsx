@@ -14,15 +14,15 @@ export default function NotificationBell({ href = '/notifications' }) {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => router.push(href)}
-            className="relative p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl hover:border-orange-500/30 transition-all group"
+            className="relative p-2 bg-orange-50/75 dark:bg-orange-500/10 border border-orange-200/70 dark:border-orange-500/25 rounded-xl hover:bg-orange-500 hover:border-orange-500 transition-all group"
             aria-label="Notifications"
             title={isRealtimeConnected ? 'Real-time updates active' : 'Using fallback polling'}
         >
             <Bell
                 size={17}
                 className={`transition-all duration-300 ${unreadCount > 0
-                    ? 'text-orange-500 scale-110'
-                    : 'text-slate-500 dark:text-slate-400 group-hover:text-orange-500'
+                    ? 'text-orange-600 dark:text-orange-400 group-hover:text-white scale-110'
+                    : 'text-orange-600/80 dark:text-orange-400 group-hover:text-white'
                     }`}
             />
 

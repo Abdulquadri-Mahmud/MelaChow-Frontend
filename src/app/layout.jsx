@@ -213,7 +213,7 @@ const foodServiceSchema = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className="antialiased">
         {/* ── Structured Data ─────────────────────────────────────── */}
         <JsonLd data={[organizationSchema, websiteSchema, foodServiceSchema]} />

@@ -89,7 +89,7 @@ export default function BottomBar() {
 
       {/* ── Nav bar ── no overflow clipping issue since Order button is outside */}
       <nav
-        className="rounded-t-[24px] border border-gray-200/50 bg-white px-2 pt-2 shadow-[0_-8px_32px_rgba(0,0,0,0.10)] dark:border-white/10 dark:bg-[#09090b] dark:shadow-[0_-8px_32px_rgba(0,0,0,0.3)] pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        className="rounded-t-[24px] border-t-2 border-x border-orange-200/80 bg-white/95 backdrop-blur-md px-2 pt-2 shadow-[0_-8px_32px_rgba(249,115,22,0.10)] dark:border-orange-500/25 dark:bg-[#09090b]/95 dark:shadow-[0_-8px_32px_rgba(0,0,0,0.4)] pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
       >
         <div className="grid grid-cols-5 items-end">
           {navItems.map((item) => {
@@ -118,7 +118,7 @@ export default function BottomBar() {
                   {isActive && (
                     <motion.div
                       layoutId="activeTab"
-                      className="absolute inset-x-1 inset-y-0 z-0 rounded-2xl bg-orange-600 shadow-sm shadow-orange-200/70"
+                      className="absolute inset-x-1 inset-y-0 z-0 rounded-2xl bg-gradient-to-tr from-orange-500 to-orange-600 shadow-md shadow-orange-500/30"
                       transition={{ type: "spring", bounce: 0.3, duration: 0.6 }}
                     />
                   )}
@@ -129,7 +129,7 @@ export default function BottomBar() {
                     className={`relative z-10 transition-all ${
                       isActive
                         ? "text-white drop-shadow-sm"
-                        : "text-slate-600 group-hover:text-slate-800"
+                        : "text-slate-600 dark:text-zinc-400 group-hover:text-orange-600 dark:group-hover:text-orange-400"
                     }`}
                   />
 
@@ -137,7 +137,7 @@ export default function BottomBar() {
                     className={`relative z-10 text-[9px] font-extrabold uppercase tracking-[0.08em] leading-none transition-all sm:text-[10px] ${
                       isActive
                         ? "text-white opacity-100 drop-shadow-sm"
-                        : "text-slate-600 opacity-90 group-hover:text-slate-800 group-hover:opacity-100"
+                        : "text-slate-600 dark:text-zinc-400 opacity-90 group-hover:text-orange-600 dark:group-hover:text-orange-400 group-hover:opacity-100"
                     }`}
                   >
                     {item.name}
@@ -147,7 +147,7 @@ export default function BottomBar() {
                   {isActive && (
                     <motion.div
                       layoutId="activeDot"
-                      className="absolute -bottom-1 left-1/2 z-10 h-1 w-1 -translate-x-1/2 rounded-full bg-orange-700 shadow-[0_0_8px_rgba(234,88,12,0.7)]"
+                      className="absolute -bottom-1 left-1/2 z-10 h-1 w-1 -translate-x-1/2 rounded-full bg-orange-600 shadow-[0_0_8px_rgba(234,88,12,0.7)]"
                     />
                   )}
                 </motion.div>

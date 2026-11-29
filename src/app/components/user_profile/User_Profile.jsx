@@ -22,7 +22,10 @@ import {
   Star,
   Wallet,
   Gift,
+  Moon,
+  Sun,
 } from "lucide-react";
+import { useTheme } from "@/app/context/ThemeContext";
 import DeleteModal from "./DeleteModal";
 import NeedHelp from "@/app/(customer)/profile/need_help_contact_info/NeedHelp";
 import NotificationSettings from "@/app/components/notifications/NotificationSettings";
@@ -32,11 +35,11 @@ const MobileSettingsGroup = ({ title, children }) => {
   return (
     <div className="space-y-3">
       <div className="px-3 sm:px-4">
-        <h2 className="text-xs font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-[0.16em] italic">
+        <h2 className="text-xs font-black uppercase text-orange-600/80 dark:text-orange-400/90 tracking-[0.16em] italic">
           {title}
         </h2>
       </div>
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm shadow-zinc-100/50 dark:shadow-none divide-y divide-zinc-100 dark:divide-zinc-800/70">
+      <div className="bg-white dark:bg-zinc-900 border border-orange-100/80 dark:border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm shadow-orange-500/5 dark:shadow-none divide-y divide-orange-100/60 dark:divide-zinc-800/70">
         {children}
       </div>
     </div>
@@ -59,7 +62,7 @@ const MobileActionRow = ({ icon: Icon, title, subtitle, onClick, href, color = "
     <motion.div
       whileTap={{ scale: 0.98 }}
       onClick={handleClick}
-      className="flex min-h-[76px] items-center gap-4 px-4 py-4 cursor-pointer transition-colors duration-200 group will-change-transform"
+      className="flex min-h-[76px] items-center gap-4 px-4 py-4 cursor-pointer transition-colors duration-200 hover:bg-orange-50/40 dark:hover:bg-orange-500/5 group will-change-transform"
       style={{ backfaceVisibility: "hidden", WebkitFontSmoothing: "antialiased" }}
     >
       <div className={`p-3 rounded-xl transition-all duration-300 group-hover:scale-105 ${colorClasses}`}>
@@ -77,7 +80,7 @@ const MobileActionRow = ({ icon: Icon, title, subtitle, onClick, href, color = "
       </div>
       <div className="flex items-center gap-1">
         {rightElement}
-        <ChevronRight size={18} strokeWidth={3} className="text-zinc-300 dark:text-zinc-650 group-hover:text-zinc-400 transition-colors" />
+        <ChevronRight size={18} strokeWidth={3} className="text-orange-300 dark:text-zinc-600 group-hover:text-orange-500 transition-colors" />
       </div>
     </motion.div>
   );
@@ -87,6 +90,7 @@ const User_Profile = ({ userData, isLoading }) => {
   const { baseUrl } = useApi();
   const router = useRouter();
   const { clearUser, user, logout } = useUserStorage();
+  const { theme, toggleTheme } = useTheme();
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -166,7 +170,7 @@ const User_Profile = ({ userData, isLoading }) => {
 
       {/* Clean Premium Profile Card (No Heavy Blur Filters to Prevent GPU Tearing) */}
       {/* relative overflow-hidden composite-stable */}
-      <section className="mx-3 bg-gradient-to-br from-white via-zinc-50 to-orange-50/30 dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-800/80 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-5 shadow-xl shadow-zinc-100/50 dark:shadow-none will-change-auto" style={{ backfaceVisibility: "hidden", WebkitFontSmoothing: "antialiased", contain: "layout style paint" }}>
+      <section className="mx-3 bg-gradient-to-br from-white via-orange-50/20 to-orange-50/50 dark:from-zinc-900 dark:via-zinc-900 dark:to-orange-950/20 border border-orange-100/90 border-t-2 border-t-orange-500 dark:border-zinc-800 dark:border-t-orange-500/80 rounded-2xl p-5 shadow-xl shadow-orange-500/5 dark:shadow-none will-change-auto" style={{ backfaceVisibility: "hidden", WebkitFontSmoothing: "antialiased", contain: "layout style paint" }}>
         <div className="flex items-center gap-4 sm:gap-5">
           <div className="relative">
             <div className="relative w-24 h-24 rounded-2xl border-4 border-orange-100 dark:border-zinc-850 overflow-hidden bg-zinc-100 dark:bg-zinc-800 transition-transform duration-500 group-hover:scale-105">
@@ -191,7 +195,7 @@ const User_Profile = ({ userData, isLoading }) => {
               {userData.firstname} {userData.lastname}
             </h1>
             <p className="text-xs font-bold text-zinc-500 dark:text-zinc-500 uppercase tracking-widest mt-1.5 flex items-center gap-1.5">
-              <span className="px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 rounded-full">Customer</span>
+              <span className="px-2 py-0.5 bg-orange-100/80 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300 rounded-full">Customer</span>
               <span>•</span>
               <span className="text-green-500">Verified</span>
             </p>
@@ -200,12 +204,12 @@ const User_Profile = ({ userData, isLoading }) => {
 
         {/* Contact badges grid */}
         <div className="mt-6 pt-5 border-t border-zinc-100 dark:border-zinc-800/80 grid grid-cols-1 gap-2">
-          <div className="flex min-h-12 items-center gap-3 px-4 py-3 bg-zinc-50/50 dark:bg-zinc-950/40 rounded border border-zinc-100/30 dark:border-zinc-800/30">
+          <div className="flex min-h-12 items-center gap-3 px-4 py-3 bg-orange-50/45 dark:bg-zinc-950/40 rounded border border-orange-100/80 dark:border-orange-500/15">
             <Mail size={18} className="text-orange-500 shrink-0" />
             <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-400 truncate">{userData.email}</span>
           </div>
           {userData.phone && (
-            <div className="flex min-h-12 items-center gap-3 px-4 py-3 bg-zinc-50/50 dark:bg-zinc-950/40 rounded border border-zinc-100/30 dark:border-zinc-800/30">
+            <div className="flex min-h-12 items-center gap-3 px-4 py-3 bg-orange-50/45 dark:bg-zinc-950/40 rounded border border-orange-100/80 dark:border-orange-500/15">
               <Phone size={18} className="text-orange-500 shrink-0" />
               <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-400 truncate">{userData.phone}</span>
             </div>
@@ -221,6 +225,26 @@ const User_Profile = ({ userData, isLoading }) => {
       {/* Actions & Settings Groups */}
       <div className="mx-3 space-y-7">
         <MobileSettingsGroup title="Account Settings">
+          <MobileActionRow
+            icon={theme === "dark" ? Moon : Sun}
+            title="Dark Mode"
+            subtitle={theme === "dark" ? "Dark theme active" : "Light theme active"}
+            onClick={toggleTheme}
+            rightElement={
+              <div
+                aria-hidden="true"
+                className={`relative mr-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  theme === "dark" ? "bg-orange-500" : "bg-zinc-200 dark:bg-zinc-700"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                    theme === "dark" ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </div>
+            }
+          />
           <MobileActionRow
             icon={User}
             title="Personal Details"

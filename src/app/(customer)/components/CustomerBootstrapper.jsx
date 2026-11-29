@@ -45,9 +45,15 @@ export default function CustomerBootstrapper({ children }) {
     const [isLoggingOut, setIsLoggingOut] = useState(false);
 
     useEffect(() => {
-        const showLogoutSplash = () => setIsLoggingOut(true);
-        window.addEventListener("customer:logout-start", showLogoutSplash);
-        return () => window.removeEventListener("customer:logout-start", showLogoutSplash);
+        if (isAuthenticated && typeof window !== "undefined") {
+            sessionStorage.removeItem("melachow_logout_transition");
+        }
+    }, [isAuthenticated]);
+
+    useEffect(() => {
+        const showLogoutState = () => setIsLoggingOut(true);
+        window.addEventListener("customer:logout-start", showLogoutState);
+        return () => window.removeEventListener("customer:logout-start", showLogoutState);
     }, []);
 
     // ✅ Debug logging
@@ -102,7 +108,19 @@ export default function CustomerBootstrapper({ children }) {
     // Returning users with a cached session paint immediately while background
     // revalidation runs; a 401 clears user and triggers redirect to /auth/signin.
     const isProtectedRoute = !isGuestAllowedRoute && !isPaymentVerifyRoute && !isRestaurantRoute && !isFoodDetailsRoute;
-    if (isLoggingOut) return <SplashScreen />;
+    const isLogoutTransition =
+        isLoggingOut ||
+        (typeof window !== "undefined" && sessionStorage.getItem("melachow_logout_transition") === "1");
+    if (isLogoutTransition) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-white dark:bg-zinc-950">
+                <div className="flex flex-col items-center gap-3">
+                    <div className="h-7 w-7 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                    <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Signing out...</p>
+                </div>
+            </div>
+        );
+    }
     if (isProtectedRoute && !hasCachedSession && error) {
         return <SplashScreen startupError onRetry={() => refetchProfile()} />;
     }

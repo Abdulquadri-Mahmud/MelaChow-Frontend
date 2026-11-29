@@ -31,7 +31,13 @@ import java.util.Map;
 
 /** Serves Next.js' exported pages while retaining Capacitor's bridge injection. */
 public class MainActivity extends BridgeActivity {
+    private static final String THEME_PREFS = "melachow_theme_prefs";
+    private static final String KEY_IS_DARK = "is_dark";
+    private static final int DARK_SURFACE_COLOR = Color.parseColor("#09090B");
+    private static final int LIGHT_SURFACE_COLOR = Color.WHITE;
+
     private volatile boolean initialWebPageVisible = false;
+    private volatile boolean isDarkTheme = false;
     private final Handler startupHandler = new Handler(Looper.getMainLooper());
     private final Runnable startupTimeout = () -> {
         initialWebPageVisible = true;
@@ -41,7 +47,48 @@ public class MainActivity extends BridgeActivity {
     private void clearStartupWebViewBackground() {
         runOnUiThread(() -> {
             if (bridge != null && bridge.getWebView() != null) {
-                bridge.getWebView().setBackgroundColor(Color.WHITE);
+                bridge.getWebView().setBackgroundColor(isDarkTheme ? DARK_SURFACE_COLOR : LIGHT_SURFACE_COLOR);
+            }
+        });
+    }
+
+    public void applySystemBarsTheme(boolean dark) {
+        isDarkTheme = dark;
+        try {
+            getSharedPreferences(THEME_PREFS, MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_IS_DARK, dark)
+                .apply();
+        } catch (Exception ignored) {
+        }
+        runOnUiThread(() -> {
+            int surfaceColor = dark ? DARK_SURFACE_COLOR : LIGHT_SURFACE_COLOR;
+            getWindow().getDecorView().setBackgroundColor(surfaceColor);
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                content.setBackgroundColor(surfaceColor);
+            }
+            if (initialWebPageVisible && bridge != null && bridge.getWebView() != null) {
+                bridge.getWebView().setBackgroundColor(surfaceColor);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                getWindow().setStatusBarColor(Color.TRANSPARENT);
+                getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            } else {
+                getWindow().setStatusBarColor(surfaceColor);
+                getWindow().setNavigationBarColor(surfaceColor);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                getWindow().setStatusBarContrastEnforced(false);
+                getWindow().setNavigationBarContrastEnforced(false);
+            }
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
+                getWindow(), getWindow().getDecorView()
+            );
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(!dark);
+                controller.setAppearanceLightNavigationBars(!dark);
+                controller.show(WindowInsetsCompat.Type.systemBars());
             }
         });
     }
@@ -69,34 +116,13 @@ public class MainActivity extends BridgeActivity {
             }
         });
         super.onCreate(savedInstanceState);
+        isDarkTheme = getSharedPreferences(THEME_PREFS, MODE_PRIVATE).getBoolean(KEY_IS_DARK, false);
         // Avoid leaving the system splash up indefinitely if the WebView fails.
         startupHandler.postDelayed(startupTimeout, 8000);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        // Android 15+ draws transparent system bars over the window. Keep the
-        // window surface white and the startup artwork inside the WebView.
-        getWindow().setBackgroundDrawableResource(android.R.color.white);
-        getWindow().getDecorView().setBackgroundColor(Color.WHITE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            getWindow().setStatusBarColor(Color.TRANSPARENT);
-            getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        } else {
-            getWindow().setStatusBarColor(Color.WHITE);
-            getWindow().setNavigationBarColor(Color.WHITE);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            getWindow().setStatusBarContrastEnforced(false);
-            getWindow().setNavigationBarContrastEnforced(false);
-        }
-
-        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
-            getWindow(), getWindow().getDecorView()
-        );
-        controller.setAppearanceLightStatusBars(true);
-        controller.setAppearanceLightNavigationBars(true);
-        controller.show(WindowInsetsCompat.Type.systemBars());
+        applySystemBarsTheme(isDarkTheme);
 
         View content = findViewById(android.R.id.content);
-        content.setBackgroundColor(Color.WHITE);
         ViewCompat.setOnApplyWindowInsetsListener(content, (view, windowInsets) -> {
             int insetTypes = WindowInsetsCompat.Type.systemBars()
                 | WindowInsetsCompat.Type.displayCutout();
@@ -167,20 +193,14 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        controller.setAppearanceLightStatusBars(true);
-        controller.setAppearanceLightNavigationBars(true);
-        controller.show(WindowInsetsCompat.Type.systemBars());
+        applySystemBarsTheme(isDarkTheme);
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-            controller.setAppearanceLightStatusBars(true);
-            controller.setAppearanceLightNavigationBars(true);
-            controller.show(WindowInsetsCompat.Type.systemBars());
+            applySystemBarsTheme(isDarkTheme);
         }
     }
 

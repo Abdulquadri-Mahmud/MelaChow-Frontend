@@ -73,7 +73,9 @@ export const useUserStorage = () => {
     localStorage.removeItem("cart");
     localStorage.removeItem("addresses");
     TokenManager.clearToken();
-    window.location.replace('/');
+    window.location.replace(
+      process.env.NEXT_PUBLIC_MOBILE_BUILD === "true" ? "/auth/signin/" : "/auth/signin"
+    );
   };
 
   // Clear only user payload (client-side only clearance)

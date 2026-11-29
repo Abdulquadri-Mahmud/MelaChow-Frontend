@@ -18,7 +18,9 @@ import {
   Heart,
   Globe,
   Bike,
-  Sparkles
+  Sparkles,
+  X,
+  ChevronRight
 } from "lucide-react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useApi } from "@/app/context/ApiContext";
@@ -29,6 +31,10 @@ import { isVendorOpen } from "@/app/lib/utils";
 import { useCategories } from "@/app/hooks/useCategories";
 import { useFoodModalStore } from "@/app/store/foodModalStore";
 import { useComboModalStore } from "@/app/store/comboModalStore";
+import { useUserStorage } from "@/app/hooks/useUserStorage";
+import { useLocationStore } from "@/app/store/userLocationStore";
+import { getCoordinates } from "@/app/lib/deliveryEta";
+import { TokenManager } from "@/app/lib/auth-token";
 import { getVendorOpenAndCloseStatus } from "@/app/lib/vendor-time/OpenOrClose";
 import { ANALYTICS_EVENTS, trackEvent } from "@/app/lib/analytics/posthog";
 import { setFoodDiscoveryContext, setRestaurantDiscoveryContext } from "@/app/lib/analytics/discoveryAttribution";
@@ -67,7 +73,11 @@ const FoodItemRow = ({ food, onSelect }) => {
                 </div>
  
                 <p className="text-[9px] text-zinc-400 dark:text-zinc-500 font-black uppercase tracking-widest truncate mb-0.5">
-                    {vendor?.storeName} • {vendor?.city || vendor?.address?.city || "Nearby"}
+                    {vendor?.storeName} • {
+                      Number.isFinite(Number(food.distanceKm ?? vendor?.distanceKm))
+                        ? `${Number(food.distanceKm ?? vendor?.distanceKm).toFixed(1)} km away`
+                        : (vendor?.city || vendor?.address?.city || "Nearby")
+                    }
                 </p>
  
                 <p className="text-[10px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed font-medium">
@@ -122,6 +132,8 @@ export default function FoodSearchMobile() {
   const { baseUrl } = useApi();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user } = useUserStorage();
+  const { userLocation } = useLocationStore();
 
   const [foods, setFoods] = useState([]);
   const [restaurants, setRestaurants] = useState([]);
@@ -132,6 +144,7 @@ export default function FoodSearchMobile() {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [settledSearchKey, setSettledSearchKey] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [error, setError] = useState(null);
   const [retrySearch, setRetrySearch] = useState(0);
@@ -142,9 +155,41 @@ export default function FoodSearchMobile() {
   const dropdownRef = useRef(null);
   const inputRef = useRef(null);
   const committedSearchRef = useRef("");
+  const [showSortPanel, setShowSortPanel] = useState(false);
   const selectedCategory = searchParams.get("category");
   const openFoodModal = useFoodModalStore(state => state.openFoodModal);
   const openComboModal = useComboModalStore(state => state.openComboModal);
+
+  const customerAddress = useMemo(
+    () => user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0] || null,
+    [user]
+  );
+  const customerAddressId = customerAddress?._id || customerAddress?.id || "";
+  const customerCoords = useMemo(
+    () => getCoordinates(customerAddress) || getCoordinates(userLocation),
+    [customerAddress, userLocation]
+  );
+  const resolvedCity = userLocation?.city || customerAddress?.city || customerAddress?.cityName || "";
+  const resolvedState = userLocation?.state || customerAddress?.state || customerAddress?.stateName || "";
+
+  const locationParams = useMemo(() => {
+    const params = {};
+    if (customerAddressId) params.addressId = customerAddressId;
+    if (customerCoords?.lat != null && customerCoords?.lng != null) {
+      params.lat = customerCoords.lat;
+      params.lng = customerCoords.lng;
+    }
+    if (resolvedCity) params.city = resolvedCity;
+    if (resolvedState) params.state = resolvedState;
+    return params;
+  }, [customerAddressId, customerCoords, resolvedCity, resolvedState]);
+
+  const locationKey = `${locationParams.addressId || ""}|${locationParams.lat ?? ""}|${locationParams.lng ?? ""}|${locationParams.city || ""}|${locationParams.state || ""}`;
+
+  const authHeaders = useMemo(() => {
+    const token = hydrated ? TokenManager.getToken() : null;
+    return token ? { Authorization: `Bearer ${token}` } : undefined;
+  }, [hydrated, user]);
   const isComboItem = (item) => item?.type === "combo" || item?.item_type === "combo";
   const getItemId = (item) => item?._id || item?.id;
 
@@ -193,9 +238,7 @@ export default function FoodSearchMobile() {
   useEffect(() => {
     setActiveCategory(selectedCategory || "");
     setPage(1);
-    setFoods([]);
-    setRestaurants([]);
-  }, [selectedCategory, debouncedQuery, sort]);
+  }, [selectedCategory, debouncedQuery, sort, locationKey]);
 
   useEffect(() => {
     const nextQuery = searchParams.get("q") || "";
@@ -205,29 +248,38 @@ export default function FoodSearchMobile() {
     setDebouncedQuery(nextQuery.trim());
   }, [searchParams]);
 
-  // Fetch trending searches
+  // Fetch trending searches scoped to customer's nearby restaurants within admin km radius
   useEffect(() => {
+    if (!hydrated) return;
+    const controller = new AbortController();
     const fetchTrending = async () => {
       try {
         const res = await axios.get(`${baseUrl}/search/food/trending`, {
-          params: { limit: 8 },
+          params: { limit: 8, ...locationParams },
+          headers: authHeaders,
           withCredentials: true,
+          signal: controller.signal,
         });
         setTrending(res.data.trending || []);
       } catch (err) {
+        if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
         console.error("Trending Error:", err);
       }
     };
     fetchTrending();
-  }, [baseUrl]);
+    return () => controller.abort();
+  }, [baseUrl, hydrated, locationParams, authHeaders]);
 
-  // Fetch foods based on category or query
+  // Fetch foods based on category or query within admin-configured km radius
   useEffect(() => {
-    const hasSearchIntent = Boolean(debouncedQuery || selectedCategory);
-    if (!hydrated || !hasSearchIntent) {
+    const hasActiveFetchIntent = Boolean(debouncedQuery || selectedCategory);
+    const requestKey = `${debouncedQuery}|${selectedCategory || ""}|${sort}|${locationKey}`;
+    if (!hydrated || !hasActiveFetchIntent) {
       setFoods([]);
+      setRestaurants([]);
       setError(null);
       setLoading(false);
+      setSettledSearchKey("");
       return;
     }
 
@@ -237,11 +289,18 @@ export default function FoodSearchMobile() {
         setLoading(true);
         setError(null);
 
-        // Simple params — category filtering is done on the frontend
-        const params = { q: debouncedQuery, ...(selectedCategory ? { category: selectedCategory } : {}), ...(sort !== "relevance" ? { sort } : {}), page, limit: 20 };
+        const params = {
+          q: debouncedQuery,
+          ...locationParams,
+          ...(selectedCategory ? { category: selectedCategory } : {}),
+          ...(sort !== "relevance" ? { sort } : {}),
+          page,
+          limit: 20,
+        };
 
         const res = await axios.get(`${baseUrl}/search/food/search`, {
           params,
+          headers: authHeaders,
           withCredentials: true,
           signal: controller.signal,
         });
@@ -264,7 +323,7 @@ export default function FoodSearchMobile() {
               restaurant_results_count: nextVendors.length,
               category_name: selectedCategory || undefined,
               sort_by: sort,
-              search_scope: "global",
+              search_scope: "nearby_radius",
             },
             { dedupeKey: `food_search:${debouncedQuery}:${selectedCategory || ""}:${sort}`, dedupeWindowMs: 1500 }
           );
@@ -274,28 +333,33 @@ export default function FoodSearchMobile() {
               {
                 search_query: debouncedQuery,
                 results_count: nextVendors.length,
-                search_scope: "global",
+                search_scope: "nearby_radius",
               },
               { dedupeKey: `rest_search_global:${debouncedQuery}`, dedupeWindowMs: 1500 }
             );
           }
         }
         setHasMore(Number(res.data?.currentPage || page) < Number(res.data?.totalPages || 0));
+        setSettledSearchKey(requestKey);
       } catch (err) {
         if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
         console.error("Fetch Foods Error:", err?.response?.data || err.message || err);
         setError(err?.response?.data?.message || "Check your connection and try the search again.");
+        setSettledSearchKey(requestKey);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchFoods();
     return () => controller.abort();
-  }, [baseUrl, hydrated, debouncedQuery, selectedCategory, sort, page, retrySearch]);
+  }, [baseUrl, hydrated, debouncedQuery, selectedCategory, sort, page, retrySearch, locationParams, locationKey, authHeaders]);
 
-  // Autocomplete
+  // Autocomplete scoped to nearby restaurants within admin km radius
   useEffect(() => {
+    if (!hydrated) return;
     const controller = new AbortController();
     const fetchSearch = async () => {
       const sanitizedQuery = (query || "").trim();
@@ -308,7 +372,8 @@ export default function FoodSearchMobile() {
 
       try {
         const res = await axios.get(`${baseUrl}/search/food/autocomplete`, {
-          params: { q: sanitizedQuery },
+          params: { q: sanitizedQuery, ...locationParams },
+          headers: authHeaders,
           withCredentials: true,
           signal: controller.signal,
         });
@@ -326,7 +391,7 @@ export default function FoodSearchMobile() {
 
     const timeout = setTimeout(fetchSearch, 300);
     return () => { clearTimeout(timeout); controller.abort(); };
-  }, [query, baseUrl]);
+  }, [query, baseUrl, hydrated, locationParams, authHeaders]);
 
   // Click outside dropdown
   useEffect(() => {
@@ -339,9 +404,12 @@ export default function FoodSearchMobile() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // The API already applies the selected category. Filtering the response again
-  // on the client can hide valid matches when category metadata is incomplete.
-  const hasSearchIntent = Boolean(query.trim() || selectedCategory);
+  // The API already applies the selected category and admin km radius.
+  const trimmedQuery = query.trim();
+  const hasSearchIntent = Boolean(trimmedQuery || selectedCategory);
+  const currentSearchKey = `${trimmedQuery}|${selectedCategory || ""}|${sort}|${locationKey}`;
+  const isDebouncing = Boolean(trimmedQuery && trimmedQuery !== debouncedQuery);
+  const isSearching = hasSearchIntent && (!hydrated || loading || isDebouncing || settledSearchKey !== currentSearchKey);
   const displayedFoods = foods;
 
   const foodsByCategory = useMemo(() => {
@@ -411,6 +479,26 @@ export default function FoodSearchMobile() {
     } catch {}
   };
 
+  const clearSearchQuery = () => {
+    setQuery("");
+    setDebouncedQuery("");
+    committedSearchRef.current = "";
+    setAutocomplete([]);
+    setShowDropdown(false);
+    if (selectedCategory) {
+      router.push(`/search/?category=${encodeURIComponent(selectedCategory)}`);
+    } else {
+      router.push("/search/");
+    }
+    inputRef.current?.focus();
+  };
+
+  const sortOptions = [
+    { id: "relevance", label: "Relevance" },
+    { id: "rating_desc", label: "Top Rated" },
+    { id: "newest", label: "Newest" },
+  ];
+
   const renderCategoryButtons = () => categories.map((category) => {
     const isSelected = activeCategory === category.name;
     return (
@@ -451,7 +539,19 @@ export default function FoodSearchMobile() {
   };
 
   // Dropdown selection
-  const handleDropdownSelect = async (value, type) => {
+  const handleDropdownSelect = async (value, type, item = null) => {
+    if (type === "restaurant" && item?._id) {
+      setRestaurantDiscoveryContext(item._id, {
+        discovery_source: "search",
+        arrived_via_search: true,
+        search_query: trimmedQuery || undefined,
+      });
+      setShowDropdown(false);
+      setAutocomplete([]);
+      inputRef.current?.blur();
+      router.push(`/restaurants/${item._id}`);
+      return;
+    }
     if (type === "category") {
       handleCategoryClick(value);
     } else {
@@ -470,13 +570,13 @@ export default function FoodSearchMobile() {
       `}</style>
 
       {/* 🎭 Premium Floating Search Header */}
-      <div className="sticky top-0 z-50 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-2xl border-b border-zinc-200/50 dark:border-zinc-800/50 transition-all duration-300">
+      <div className="sticky top-0 z-50 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-2xl border-t-2 border-t-orange-500 border-b border-orange-100/80 dark:border-b-orange-500/20 transition-all duration-300">
         <div className="max-w-xl mx-auto px-4 py-2">
           <div className="flex items-center justify-between mb-2">
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={() => router.back()}
-              className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200/50 dark:border-zinc-800 transition-colors hover:text-orange-500"
+              className="p-2 rounded-xl bg-orange-50/80 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-200/70 dark:border-orange-500/25 transition-colors hover:bg-orange-500 hover:text-white"
             >
               <ArrowLeft size={16} strokeWidth={2.5} />
             </motion.button>
@@ -488,7 +588,7 @@ export default function FoodSearchMobile() {
  
             <motion.button 
                 whileHover={{ rotate: 180 }}
-                className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-zinc-400 border border-zinc-200/50 dark:border-zinc-800"
+                className="p-2 rounded-xl bg-orange-50/80 dark:bg-orange-500/10 text-orange-500 border border-orange-200/70 dark:border-orange-500/25"
             >
                 <Sparkles size={16} />
             </motion.button>
@@ -499,14 +599,14 @@ export default function FoodSearchMobile() {
             <form onSubmit={handleSearchSubmit} className="relative group">
               <div className="absolute -inset-1 bg-gradient-to-r from-orange-500/20 to-amber-500/20 rounded-[22px] blur opacity-0 group-focus-within:opacity-100 transition duration-500" />
               
-              <div className="relative flex items-center gap-3.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 h-13 px-4.5 rounded-[18px] transition-all duration-300 group-focus-within:border-orange-500/50 group-focus-within:shadow-2xl group-focus-within:shadow-orange-500/10">
-                <Search size={17} className="text-zinc-400 group-focus-within:text-orange-500 transition-colors shrink-0" />
+              <div className="relative flex items-center gap-3.5 bg-white dark:bg-zinc-900 border border-orange-200/80 dark:border-orange-500/25 h-13 px-4.5 rounded-[18px] transition-all duration-300 group-focus-within:border-orange-500 group-focus-within:shadow-2xl group-focus-within:shadow-orange-500/15">
+                <Search size={17} className="text-orange-500 transition-colors shrink-0" />
                 
                 <input
                   ref={inputRef}
                   type="text"
-                  placeholder="What's your mood today?"
-                  className="flex-1 outline-none bg-transparent text-[14px] font-bold text-zinc-800 dark:text-zinc-100 placeholder-zinc-400/70"
+                  placeholder="Search meals, restaurants, or cravings…"
+                  className="flex-1 min-w-0 outline-none bg-transparent text-[14px] font-semibold text-zinc-900 dark:text-zinc-100 placeholder-zinc-400/80"
                   value={query || ""}
                   onChange={(e) => {
                     setQuery(e.target.value || "");
@@ -515,14 +615,68 @@ export default function FoodSearchMobile() {
                   }}
                   onFocus={() => { if (query.trim() !== committedSearchRef.current) setShowDropdown(true); }}
                 />
- 
-                <div className="flex items-center gap-2">
-                    <div className="h-5 w-px bg-zinc-200 dark:bg-zinc-800" />
-                    <button type="button" className="p-1.5 text-zinc-400 hover:text-orange-500 shrink-0">
-                        <SlidersHorizontal size={16} strokeWidth={2.5} />
+
+                <div className="flex items-center gap-1.5">
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={clearSearchQuery}
+                      aria-label="Clear search"
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 transition hover:bg-orange-100 hover:text-orange-600 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-orange-500/20 dark:hover:text-orange-400"
+                    >
+                      <X size={14} strokeWidth={2.5} />
                     </button>
+                  )}
+                  <div className="h-5 w-px bg-zinc-200 dark:bg-zinc-800" />
+                  <button
+                    type="button"
+                    onClick={() => setShowSortPanel((prev) => !prev)}
+                    aria-label="Toggle sort options"
+                    aria-expanded={showSortPanel}
+                    className={`rounded-lg p-1.5 transition shrink-0 ${
+                      showSortPanel || sort !== "relevance"
+                        ? "bg-orange-500 text-white shadow-sm shadow-orange-500/30"
+                        : "text-zinc-400 hover:text-orange-500"
+                    }`}
+                  >
+                    <SlidersHorizontal size={15} strokeWidth={2.5} />
+                  </button>
                 </div>
               </div>
+
+              <AnimatePresence>
+                {showSortPanel && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-orange-100/90 bg-orange-50/40 px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/90">
+                      <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        Sort by:
+                      </span>
+                      {sortOptions.map((option) => {
+                        const active = sort === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            onClick={() => setSort(option.id)}
+                            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                              active
+                                ? "bg-orange-600 text-white shadow-xs"
+                                : "border border-zinc-200 bg-white text-zinc-600 hover:border-orange-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                            }`}
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Inline search suggestions */}
               <AnimatePresence>
@@ -544,16 +698,27 @@ export default function FoodSearchMobile() {
                             <div className="space-y-1">
                             {autocomplete.map((item, idx) => (
                                 <motion.button
-                                    key={`auto-${idx}`}
+                                    key={`auto-${item._id || idx}`}
                                     type="button"
                                     whileHover={{ x: 4 }}
-                                    onClick={() => handleDropdownSelect(item.name, "autocomplete")}
+                                    onClick={() => handleDropdownSelect(item.name, item.type === "restaurant" ? "restaurant" : "autocomplete", item)}
                                     className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-zinc-800 transition-colors hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
                                 >
-                                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-zinc-100 text-zinc-400 dark:bg-zinc-800">
-                                        <Search size={14} />
+                                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-400 dark:bg-zinc-800">
+                                        {item.type === "restaurant" ? <Store size={14} className="text-orange-500" /> : <Search size={14} />}
                                     </div>
-                                    <span className="font-bold">{item.name}</span>
+                                    <div className="min-w-0 flex-1">
+                                        <span className="block truncate font-bold">{item.name}</span>
+                                        {item.type === "restaurant" ? (
+                                            <span className="text-[10px] font-semibold text-zinc-400">
+                                                Restaurant{Number.isFinite(Number(item.distanceKm)) ? ` • ${Number(item.distanceKm).toFixed(1)} km` : ""}
+                                            </span>
+                                        ) : item.restaurant?.storeName ? (
+                                            <span className="block truncate text-[10px] font-medium text-zinc-400">
+                                                {item.restaurant.storeName}{Number.isFinite(Number(item.distanceKm)) ? ` • ${Number(item.distanceKm).toFixed(1)} km` : ""}
+                                            </span>
+                                        ) : null}
+                                    </div>
                                 </motion.button>
                             ))}
                             </div>
@@ -601,26 +766,55 @@ export default function FoodSearchMobile() {
         </section>
       )}
 
-      {hasSearchIntent && <div className="max-w-xl mx-auto px-2 pt-2.5">
+      {hasSearchIntent && <div className="max-w-xl mx-auto px-4 pt-2.5">
           <motion.div 
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
-            className="flex items-end justify-between border-b border-zinc-200/50 dark:border-zinc-800 pb-1.5"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100/80 dark:border-zinc-800 pb-2"
           >
-              <div className="flex flex-col">
-                  <span className="text-[9px] font-black uppercase text-zinc-400 tracking-widest leading-none mb-0.5">
-                      {query ? `Results for "${query}"` : 'Discovery Feed'}
-                  </span>
-                  <p className="text-xs font-black text-zinc-900 dark:text-white italic tracking-tighter">
-                      <span className="text-orange-500">{displayedFoods.length}</span> exquisite items found
+              <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider leading-none truncate">
+                        {query ? `Results for "${query}"` : selectedCategory ? `Category: ${selectedCategory}` : 'Discovery Feed'}
+                    </span>
+                    {selectedCategory && (
+                      <button
+                        type="button"
+                        onClick={() => handleCategoryClick(selectedCategory)}
+                        className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[9px] font-bold text-orange-700 hover:bg-orange-200 dark:bg-orange-500/20 dark:text-orange-300"
+                      >
+                        {selectedCategory} <X size={10} />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs font-bold text-zinc-900 dark:text-white tracking-tight">
+                      {isSearching ? (
+                        <span className="text-zinc-400">Searching nearby restaurants…</span>
+                      ) : (
+                        <>
+                          <span className="text-orange-600 dark:text-orange-400">{displayedFoods.length}</span> {displayedFoods.length === 1 ? "meal" : "meals"}
+                          {restaurants.length > 0 ? <> · <span className="text-orange-600 dark:text-orange-400">{restaurants.length}</span> {restaurants.length === 1 ? "restaurant" : "restaurants"}</> : ""}
+                        </>
+                      )}
                   </p>
               </div>
  
-              <select value={sort} onChange={(event) => setSort(event.target.value)} className="bg-zinc-100 dark:bg-zinc-900 rounded-md px-2.5 py-1 text-[9px] font-black uppercase tracking-widest text-zinc-700 outline-none dark:text-zinc-200">
-                <option value="relevance">Relevance</option>
-                <option value="rating_desc">Top rated</option>
-                <option value="newest">Newest</option>
-              </select>
+              <div className="inline-flex items-center gap-1 rounded-lg border border-orange-200/70 bg-orange-50/70 p-0.5 dark:border-orange-500/20 dark:bg-zinc-900">
+                {sortOptions.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setSort(option.id)}
+                    className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                      sort === option.id
+                        ? "bg-orange-600 text-white shadow-xs"
+                        : "text-zinc-600 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
           </motion.div>
       </div>}
  
@@ -636,7 +830,7 @@ export default function FoodSearchMobile() {
                 {recentSearches.length > 0 ? (
                   <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
                     {recentSearches.map((term) => (
-                      <button key={term} type="button" onClick={() => submitSearch(term)} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                      <button key={term} type="button" onClick={() => submitSearch(term)} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-orange-200/70 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 transition hover:border-orange-400 hover:bg-orange-50/60 hover:text-orange-700 dark:border-orange-500/20 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-orange-500/50">
                         <Clock size={14} className="text-zinc-400" />{term}
                       </button>
                     ))}
@@ -651,7 +845,7 @@ export default function FoodSearchMobile() {
                 <h2 className="mb-3 text-base font-bold text-zinc-900 dark:text-white">Popular Searches</h2>
                 <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
                   {trending.map((trend) => (
-                    <button key={trend._id || trend.keyword} type="button" onClick={() => submitSearch(trend.keyword)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-100 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 shadow-sm transition hover:border-orange-200 hover:text-orange-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100">
+                    <button key={trend._id || trend.keyword} type="button" onClick={() => submitSearch(trend.keyword)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-orange-200/70 bg-orange-50/40 px-3 py-2 text-xs font-semibold text-zinc-800 shadow-sm transition hover:border-orange-400 hover:bg-orange-50 hover:text-orange-600 dark:border-orange-500/20 dark:bg-orange-500/5 dark:text-zinc-100 dark:hover:border-orange-500/50">
                       <Flame size={15} className="text-orange-500" />{trend.keyword}
                     </button>
                   ))}
@@ -667,7 +861,7 @@ export default function FoodSearchMobile() {
             )}
 
           </div>
-        ) : loading ? (
+        ) : isSearching ? (
           <div className="px-2">
             <SearchFoodSkeleton items={6} />
           </div>
@@ -684,9 +878,69 @@ export default function FoodSearchMobile() {
         ) : (
           <div className="space-y-4 pb-24 px-4 overflow-hidden">
             {restaurants.length > 0 && (
-              <section className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-zinc-500">Restaurants</p>
-                {restaurants.slice(0, 3).map((restaurant, rIdx) => <button key={restaurant._id} type="button" onClick={() => { setRestaurantDiscoveryContext(restaurant._id, { discovery_source: "search", position: rIdx + 1, arrived_via_search: true, search_query: debouncedQuery || undefined }); trackEvent(ANALYTICS_EVENTS.RESTAURANT_SEARCH_RESULT_CLICKED, { restaurant_id: restaurant._id, restaurant_name: restaurant.storeName, search_query: debouncedQuery || undefined, position: rIdx + 1, search_scope: "global" }); router.push(`/restaurants/${restaurant._id}`); }} className="flex w-full items-center gap-3 border-t border-zinc-100 py-2 text-left first:border-t-0 dark:border-zinc-800"><div className="size-9 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800">{restaurant.logo && <img src={restaurant.logo} alt="" className="h-full w-full object-cover" />}</div><span className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900 dark:text-white">{restaurant.storeName}</span><span className="text-xs text-zinc-500">★ {Number(restaurant.rating || 0).toFixed(1)}</span></button>)}
+              <section className="rounded-2xl border border-orange-100/90 border-t-2 border-t-orange-500 bg-white p-3.5 shadow-sm dark:border-zinc-800 dark:border-t-orange-500/80 dark:bg-zinc-900">
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-orange-600 dark:text-orange-400">
+                    Nearby Restaurants
+                  </p>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-400">
+                    <MapPin size={10} className="text-orange-500" />
+                    Within delivery range
+                  </span>
+                </div>
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {restaurants.slice(0, 5).map((restaurant, rIdx) => (
+                    <button
+                      key={restaurant._id}
+                      type="button"
+                      onClick={() => {
+                        setRestaurantDiscoveryContext(restaurant._id, {
+                          discovery_source: "search",
+                          position: rIdx + 1,
+                          arrived_via_search: true,
+                          search_query: debouncedQuery || undefined,
+                        });
+                        trackEvent(ANALYTICS_EVENTS.RESTAURANT_SEARCH_RESULT_CLICKED, {
+                          restaurant_id: restaurant._id,
+                          restaurant_name: restaurant.storeName,
+                          search_query: debouncedQuery || undefined,
+                          position: rIdx + 1,
+                          search_scope: "nearby_radius",
+                        });
+                        router.push(`/restaurants/${restaurant._id}`);
+                      }}
+                      className="flex w-full items-center gap-3 py-2.5 text-left transition hover:bg-orange-50/40 dark:hover:bg-orange-500/5 rounded-xl px-1.5 -mx-1.5 group"
+                    >
+                      <div className="size-10 shrink-0 overflow-hidden rounded-xl border border-orange-100 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800">
+                        {restaurant.logo ? (
+                          <img src={restaurant.logo} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-orange-500">
+                            <Store size={16} />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold text-zinc-900 dark:text-white group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
+                          {restaurant.storeName}
+                        </span>
+                        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {Number.isFinite(Number(restaurant.distanceKm)) && (
+                            <span className="inline-flex items-center gap-0.5">
+                              <MapPin size={10} className="text-orange-500" />
+                              {Number(restaurant.distanceKm).toFixed(1)} km away
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                        <Star size={10} className="fill-amber-500 text-amber-500" />
+                        {Number(restaurant.rating || 0).toFixed(1)}
+                      </span>
+                      <ChevronRight size={15} className="shrink-0 text-zinc-300 group-hover:text-orange-500 transition-colors dark:text-zinc-600" />
+                    </button>
+                  ))}
+                </div>
               </section>
             )}
             <AnimatePresence mode="popLayout">
@@ -724,7 +978,7 @@ export default function FoodSearchMobile() {
         )}
       </div>
 
-      <div className="fixed bottom-18 right-6 z-50">
+      <div className="fixed bottom-18 right-6 z-50 hidden sm:block">
         <button 
            onClick={() => router.push('/home')}
            className="bg-orange-500 text-white rounded-full p-4 hover:bg-orange-600 transition-all hover:scale-110 active:scale-95 shadow-2xl shadow-orange-500/40"

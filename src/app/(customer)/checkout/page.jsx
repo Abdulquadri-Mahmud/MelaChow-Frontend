@@ -695,7 +695,7 @@ function CheckoutContent() {
               <div className="grid gap-3">
                 <button
                   onClick={handleInitializePayment}
-                  className="w-full py-4 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded font-black text-xs uppercase tracking-[0.2em] shadow-xl active:scale-95 transition-all"
+                  className="w-full py-4 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-400 hover:to-orange-600 text-white rounded font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-orange-500/25 active:scale-95 transition-all"
                 >
                   Yes, Proceed
                 </button>
@@ -730,7 +730,7 @@ function CheckoutContent() {
         )}
 
         {/* Address */}
-        <div className={`bg-white dark:bg-zinc-900 rounded md:p-4 p-2 flex gap-3 border transition-all duration-300 ${!defaultAddress ? "border-red-200 dark:border-red-500/50 shadow-red-100 dark:shadow-red-900/10" : "border-zinc-50 dark:border-zinc-800 hover:border-orange-200 dark:hover:border-orange-500/30"}`}>
+        <div className={`bg-white dark:bg-zinc-900 rounded md:p-4 p-2 flex gap-3 border transition-all duration-300 ${!defaultAddress ? "border-red-200 dark:border-red-500/50 shadow-red-100 dark:shadow-red-900/10" : "border-orange-100/90 dark:border-zinc-800 hover:border-orange-300 dark:hover:border-orange-500/40"}`}>
           <div className={`${!defaultAddress ? "bg-red-50 dark:bg-red-500/10" : "bg-orange-50 dark:bg-orange-500/10"} p-2 rounded h-fit`}>
             <MapPin className={`${!defaultAddress ? "text-red-500" : "text-orange-500"}`} size={20} />
           </div>
@@ -777,7 +777,7 @@ function CheckoutContent() {
         </div> */}
 
         {/* Payment Method Selection */}
-        <div className="bg-white dark:bg-zinc-900 rounded p-4 border border-zinc-100 dark:border-zinc-800 space-y-3">
+        <div className="bg-white dark:bg-zinc-900 rounded p-4 border border-orange-100/90 dark:border-zinc-800 space-y-3">
           <h3 className="font-bold text-zinc-900 dark:text-white text-sm flex items-center gap-2">
             <CreditCard size={18} className="text-orange-500" /> Payment Method
           </h3>
@@ -846,7 +846,7 @@ function CheckoutContent() {
         {Object.entries(groupedCart).map(([storeName, items]) => {
           const estTime = getEstimatedTime(items);
           return (
-            <div key={storeName} className="bg-white dark:bg-zinc-900 p-4 rounded space-y-3 border border-zinc-100 dark:border-zinc-800 hover:shadow-md transition-all duration-300">
+            <div key={storeName} className="bg-white dark:bg-zinc-900 p-4 rounded space-y-3 border border-orange-100/80 dark:border-zinc-800 hover:shadow-md transition-all duration-300">
               <div className="flex justify-between items-center mb-2 pb-2 border-b border-zinc-50 dark:border-zinc-800/50">
                 <h3 className="text-sm font-semibold text-zinc-900 dark:text-white uppercase tracking-tight italic">{storeName}</h3>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400 flex flex-col items-end">
@@ -920,7 +920,7 @@ function CheckoutContent() {
         })}
 
         {/* Promo Code Section */}
-        <div className="bg-white dark:bg-zinc-900 rounded p-4 border border-zinc-100 dark:border-zinc-800">
+        <div className="bg-white dark:bg-zinc-900 rounded p-4 border border-orange-100/90 dark:border-zinc-800">
           <div className="flex items-center gap-2 mb-3">
             <TicketPercent className="text-orange-500" size={18} />
             <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Promo Code</h3>
@@ -936,7 +936,7 @@ function CheckoutContent() {
             <button
               onClick={handleVerifyCoupon}
               disabled={verifyingCode || !couponCode}
-              className="bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-5 rounded text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 dark:hover:bg-white active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-orange-600 text-white px-5 rounded text-xs font-bold uppercase tracking-wider hover:bg-orange-700 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm shadow-orange-500/20"
             >
               {verifyingCode ? <Loader2 className="animate-spin" size={16} /> : "Apply"}
             </button>
@@ -1017,7 +1017,7 @@ function CheckoutContent() {
         )}
 
         {/* Summary */}
-        <div className="bg-zinc-900 dark:bg-zinc-800 rounded p-4 space-y-3 shadow-xl">
+        <div className="bg-zinc-900 dark:bg-zinc-800 rounded p-4 space-y-3 shadow-xl border-t-2 border-t-orange-500">
           <div className="flex justify-between items-center text-sm">
             <span className="flex items-center gap-1 font-semibold text-zinc-400 uppercase tracking-widest text-[10px]">Subtotal</span>
             <span className="text-white font-medium">₦{subtotal.toLocaleString()}</span>
@@ -1106,7 +1106,7 @@ function CheckoutContent() {
             whileTap={{ scale: 0.98 }}
             onClick={!defaultAddress ? () => router.push("/profile/address") : handleConfirmLocation}
             disabled={loadingInit || checkoutCart.length === 0 || isPromoLoading || platformConfigStatus !== "ready"}
-            className={`max-w-xl mx-auto w-full py-4 rounded font-black text-lg flex items-center justify-center gap-2 active:scale-95 transition-all shadow-[0_20px_40px_-10px_rgba(0,0,0,0.3)] ${!defaultAddress ? "bg-red-500 text-white shadow-red-200" : "bg-zinc-900 dark:bg-zinc-100 hover:bg-black dark:hover:bg-white text-white dark:text-zinc-900"}`}
+            className={`max-w-xl mx-auto w-full py-4 rounded font-black text-lg flex items-center justify-center gap-2 active:scale-95 transition-all shadow-[0_20px_40px_-10px_rgba(249,115,22,0.35)] ${!defaultAddress ? "bg-red-500 text-white shadow-red-200" : "bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-400 hover:to-orange-600 text-white"}`}
           >
             {loadingInit ? (
               <>
@@ -1120,26 +1120,26 @@ function CheckoutContent() {
             ) : isSplitPayment ? (
               <div className="flex items-center justify-between w-full px-6 italic">
                 <div className="flex flex-col items-start leading-tight">
-                  <span className="uppercase tracking-tight text-sm sm:text-base text-white/95 dark:text-zinc-900/95">
+                  <span className="uppercase tracking-tight text-sm sm:text-base text-white">
                     Pay via Paystack
                   </span>
-                  <span className="text-[10px] font-semibold not-italic text-zinc-400 dark:text-zinc-500">
+                  <span className="text-[10px] font-semibold not-italic text-orange-100">
                     + ₦{walletApplied.toLocaleString()} from Wallet
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <div className="w-1.5 h-6 bg-orange-500 rounded-full" />
-                  <span className="text-orange-500 tabular-nums">₦{paystackDue.toLocaleString()}</span>
+                  <div className="w-1.5 h-6 bg-white/40 rounded-full" />
+                  <span className="text-white tabular-nums">₦{paystackDue.toLocaleString()}</span>
                 </div>
               </div>
             ) : (
               <div className="flex items-center justify-between w-full px-8 italic">
-                <span className="uppercase tracking-tight text-white/90 dark:text-zinc-900/90">
+                <span className="uppercase tracking-tight text-white">
                   {isFullWalletPayment ? "Pay with Wallet" : "Pay Now"}
                 </span>
                 <div className="flex items-center gap-3">
-                  <div className="w-1.5 h-6 bg-orange-500 rounded-full" />
-                  <span className="text-orange-500 tabular-nums">₦{finalTotal.toLocaleString()}</span>
+                  <div className="w-1.5 h-6 bg-white/40 rounded-full" />
+                  <span className="text-white tabular-nums">₦{finalTotal.toLocaleString()}</span>
                 </div>
               </div>
             )}

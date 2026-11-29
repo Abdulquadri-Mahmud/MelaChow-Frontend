@@ -47,7 +47,7 @@ export default function HomeHeader() {
       className="sticky top-0 z-50 w-full"
     >
       {/* Premium Glassmorphism Container */}
-      <div className="bg-white dark:bg-zinc-900 border-b border-gray-100 dark:border-zinc-800/50">
+      <div className="bg-white dark:bg-zinc-900 border-t-2 border-t-orange-500 border-b border-orange-100/80 dark:border-b-orange-500/20">
         <div className="max-w-7xl mx-auto lg:px-6 pr-2 py-2 sm:py-4">
           <div className="flex items-center justify-between">
 
@@ -95,9 +95,9 @@ export default function HomeHeader() {
                 <motion.div
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  className="relative p-2 bg-gray-100 dark:bg-zinc-800 rounded-xl hover:bg-orange-50 dark:hover:bg-zinc-700 transition-all border border-transparent hover:border-orange-200 dark:hover:border-zinc-700"
+                  className="relative p-2 bg-orange-50/80 dark:bg-orange-500/10 rounded-xl hover:bg-orange-500 dark:hover:bg-orange-500 text-orange-600 dark:text-orange-400 hover:text-white transition-all border border-orange-200/70 dark:border-orange-500/25 hover:border-orange-500 group"
                 >
-                  <ShoppingBag className="text-gray-700 dark:text-gray-200" size={17} />
+                  <ShoppingBag className="text-orange-600 dark:text-orange-400 group-hover:text-white transition-colors" size={17} />
                   <AnimatePresence>
                     {totalItems > 0 && (
                       <motion.span

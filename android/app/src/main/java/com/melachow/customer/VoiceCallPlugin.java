@@ -104,6 +104,18 @@ public class VoiceCallPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setSystemBarsTheme(PluginCall call) {
+        boolean isDark = Boolean.TRUE.equals(call.getBoolean("isDark", false));
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).applySystemBarsTheme(isDark);
+        }
+        JSObject result = new JSObject();
+        result.put("applied", true);
+        result.put("isDark", isDark);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void requestAudioPermission(PluginCall call) {
         if (getPermissionState("audio") == PermissionState.GRANTED
             || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
