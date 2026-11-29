@@ -94,7 +94,6 @@ for (const file of sourceFiles) {
   }
   const payments = {
     "src/app/(customer)/checkout/page.jsx": ["response", "order"],
-    "src/app/(customer)/user/wallet/page.jsx": ["res", "wallet"],
     "src/app/(customer)/profile/wallet/page.jsx": ["res", "wallet"],
   };
   if (payments[relative]) {
