@@ -23,7 +23,7 @@ export default function Header2({ title, subtitle }) {
   const displaySubtitle = subtitle || "MelaChow";
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-white dark:bg-zinc-900 border-t-2 border-t-orange-500 border-b border-orange-100/80 dark:border-b-orange-500/20">
+    <header className="sticky top-0 z-50 w-full bg-white dark:bg-zinc-900 border-b border-orange-100/80 dark:border-b-orange-500/20">
       <div className="max-w-7xl mx-auto px-4 py-4 h-16 flex items-center justify-between">
 
           <div className="flex items-center gap-4">

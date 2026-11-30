@@ -570,7 +570,7 @@ export default function FoodSearchMobile() {
       `}</style>
 
       {/* 🎭 Premium Floating Search Header */}
-      <div className="sticky top-0 z-50 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-2xl border-t-2 border-t-orange-500 border-b border-orange-100/80 dark:border-b-orange-500/20 transition-all duration-300">
+      <div className="sticky top-0 z-50 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-2xl border-b border-orange-100/80 dark:border-b-orange-500/20 transition-all duration-300">
         <div className="max-w-xl mx-auto px-4 py-2">
           <div className="flex items-center justify-between mb-2">
             <motion.button
