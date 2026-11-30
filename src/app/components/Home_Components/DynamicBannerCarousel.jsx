@@ -47,7 +47,7 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
 
   if (isLoading) {
     return (
-      <div className="relative h-[138px] w-full overflow-hidden rounded-[20px] bg-slate-200 dark:bg-slate-800 animate-pulse sm:h-48 sm:rounded-[26px]">
+      <div className="relative h-[168px] w-full overflow-hidden rounded-[20px] bg-slate-200 dark:bg-slate-800 animate-pulse sm:h-[220px] sm:rounded-[26px]">
         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 dark:via-white/5 to-transparent animate-shimmer" />
         <div className="max-w-[72%] space-y-2 p-4 sm:max-w-[65%] sm:space-y-3 sm:p-6">
           <div className="h-4 w-20 rounded-full bg-slate-300 dark:bg-slate-700" />
@@ -90,6 +90,9 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
         {banners.map((b) => {
           const hasImage = !!(b.mobileImageUrl || b.imageUrl);
           const imageOnly = b.contentStyle === "image";
+          const hasTextContent = Boolean(
+            b.title?.trim() || b.description?.trim() || b.subtitle?.trim()
+          );
           const background = b.backgroundGradient
             ? `linear-gradient(${b.backgroundGradient.direction || "to right"}, ${b.backgroundGradient.from}, ${b.backgroundGradient.to})`
             : b.backgroundColor || "#ef5b0c";
@@ -99,46 +102,54 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
               key={b._id}
               type="button"
               onClick={() => b.ctaLink && router.push(b.ctaLink)}
-              className="relative h-[138px] min-w-full snap-center overflow-hidden rounded-[20px] p-3 text-left text-white shadow-md transition-all duration-300 group/card cursor-pointer sm:h-48 sm:rounded-[26px] sm:p-6 sm:shadow-lg"
+              className="relative h-[168px] min-w-full snap-center overflow-hidden rounded-[20px] p-3.5 text-left text-white shadow-md transition-all duration-300 group/card cursor-pointer sm:h-[220px] sm:rounded-[26px] sm:p-6 sm:shadow-lg"
               style={{ background }}
-              aria-label={b.ctaText ? `${b.title}: ${b.ctaText}` : b.title}
+              aria-label={
+                b.ctaText
+                  ? `${b.title?.trim() || "Promotion"}: ${b.ctaText}`
+                  : b.title?.trim() || b.bannerType || "Promotional banner"
+              }
             >
               {/* Background Image with Zoom effect */}
               {hasImage && (
                 <img
                   src={b.mobileImageUrl || b.imageUrl}
-                  alt=""
+                  alt={b.title?.trim() || ""}
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover/card:scale-105"
                 />
               )}
 
-              {/* Gradient Mask for High Contrast */}
-              {hasImage && (
+              {/* Gradient Mask for High Contrast (skipped for clean artwork-only image banners) */}
+              {hasImage && (hasTextContent || !imageOnly) && (
                 <div
                   className={`absolute inset-0 transition-opacity ${
                     imageOnly
-                      ? "bg-gradient-to-r from-black/85 via-black/55 to-black/20"
+                      ? "bg-gradient-to-r from-black/75 via-black/45 to-black/15"
                       : "bg-gradient-to-r from-black/70 via-black/30 to-black/10 backdrop-blur-[1px]"
                   }`}
                 />
               )}
 
               {/* Decorative Subtle Background Particle Glow */}
-              <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
+              {(!imageOnly || hasTextContent) && (
+                <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
+              )}
 
               {/* Content Box */}
               <div className="relative z-10 flex h-full max-w-[80%] flex-col justify-between sm:max-w-[70%]">
                 <div>
-                  {b.bannerType && (
+                  {b.bannerType && (hasTextContent || !imageOnly) && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[8px] sm:px-2.5 sm:text-[9px] font-black uppercase tracking-[0.18em] text-white/95 backdrop-blur-md border border-white/20 shadow-sm">
                       <Sparkles size={9} className="text-amber-300" />
                       {b.bannerType}
                     </span>
                   )}
 
-                  <h2 className="mt-1.5 line-clamp-2 text-lg sm:mt-2 sm:text-2xl font-black leading-tight tracking-tight drop-shadow-md">
-                    {b.title}
-                  </h2>
+                  {b.title?.trim() && (
+                    <h2 className="mt-1.5 line-clamp-2 text-lg sm:mt-2 sm:text-2xl font-black leading-tight tracking-tight drop-shadow-md">
+                      {b.title}
+                    </h2>
+                  )}
 
                   {(b.description || b.subtitle) && (
                     <p className="mt-0.5 line-clamp-2 text-[10px] font-medium leading-snug sm:mt-1 sm:text-xs sm:leading-relaxed text-white/90 drop-shadow">
