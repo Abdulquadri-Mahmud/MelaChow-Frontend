@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
+import { Capacitor } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
 import {
   Clock,
   Package,
@@ -103,7 +105,12 @@ export default function OrderTracking() {
   const [hasAutoPrompted, setHasAutoPrompted] = useState(false);
   const [riderLocation, setRiderLocation] = useState(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const reviewTimerRef = useRef(null);
+  const hasLoadedOrderRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const retryTimerRef = useRef(null);
+  const mountedRef = useRef(true);
 
   const { baseUrl } = useApi();
 
@@ -251,26 +258,122 @@ export default function OrderTracking() {
     return () => clearTimeout(reviewTimerRef.current);
   }, [orderData?.orderStatus, orderId, hasAutoPrompted, orderData]);
 
-  useEffect(() => {
-    const fetchOrder = async () => {
+  const fetchOrder = useCallback(
+    async ({ silent = false, attempt = 0 } = {}) => {
+      if (!orderId || inFlightRef.current) return;
+      inFlightRef.current = true;
+      if (!silent && !hasLoadedOrderRef.current) {
+        setLoading(true);
+      } else if (!silent) {
+        setIsRefreshing(true);
+      }
+
       try {
         const res = await customerApi.get(`/orders/${orderId}`);
-        setOrderData(res.data.order);
-        if (res.data.deliveryOtp) {
-          setOrderData((prev) => ({ ...prev, deliveryOtp: res.data.deliveryOtp }));
+        if (!mountedRef.current) return;
+        const nextOrder = res.data?.order
+          ? {
+              ...res.data.order,
+              ...(res.data.deliveryOtp ? { deliveryOtp: res.data.deliveryOtp } : {}),
+            }
+          : null;
+
+        if (nextOrder) {
+          hasLoadedOrderRef.current = true;
+          setOrderData(nextOrder);
         }
-      } catch (err) {
-        setError(err.response?.data?.message || "Failed to fetch order details");
-      } finally {
+        setError("");
         setLoading(false);
+        setIsRefreshing(false);
+      } catch (err) {
+        if (!mountedRef.current) return;
+
+        const status = err?.response?.status;
+        const isTransient = !status || status >= 500 || err?.code === "ECONNABORTED" || err?.code === "ERR_NETWORK";
+
+        // On Android resume or brief connectivity hiccups, retry silently before surfacing an error
+        if (isTransient && attempt < 2) {
+          inFlightRef.current = false;
+          const delayMs = attempt === 0 ? 700 : 1800;
+          if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = window.setTimeout(() => {
+            if (mountedRef.current && !document.hidden) {
+              fetchOrder({ silent: true, attempt: attempt + 1 });
+            }
+          }, delayMs);
+          return;
+        }
+
+        // Never blow away an already-loaded order screen on a background/resume poll error
+        if (!hasLoadedOrderRef.current) {
+          setError(err.response?.data?.message || "Failed to fetch order details");
+        }
+        setLoading(false);
+        setIsRefreshing(false);
+      } finally {
+        inFlightRef.current = false;
       }
+    },
+    [orderId]
+  );
+
+  useEffect(() => {
+    mountedRef.current = true;
+    hasLoadedOrderRef.current = false;
+    if (!orderId) return undefined;
+
+    fetchOrder({ silent: false, attempt: 0 });
+
+    const poll = window.setInterval(() => {
+      if (!document.hidden) {
+        fetchOrder({ silent: true, attempt: 0 });
+      }
+    }, 30000);
+
+    const handleResumeRefresh = () => {
+      if (document.visibilityState === "hidden") return;
+      // Short grace delay lets Android WebView / Capacitor restore network sockets cleanly
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current && !document.hidden) {
+          fetchOrder({ silent: hasLoadedOrderRef.current, attempt: 0 });
+        }
+      }, 250);
     };
 
-    if (!orderId) return undefined;
-    fetchOrder();
-    const poll = window.setInterval(fetchOrder, 30000);
-    return () => window.clearInterval(poll);
-  }, [orderId, baseUrl]);
+    document.addEventListener("visibilitychange", handleResumeRefresh);
+    window.addEventListener("focus", handleResumeRefresh);
+    window.addEventListener("online", handleResumeRefresh);
+
+    let appStateHandle = null;
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) {
+          handleResumeRefresh();
+        }
+      })
+        .then((handle) => {
+          if (!mountedRef.current) {
+            handle.remove().catch(() => {});
+          } else {
+            appStateHandle = handle;
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(poll);
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+      document.removeEventListener("visibilitychange", handleResumeRefresh);
+      window.removeEventListener("focus", handleResumeRefresh);
+      window.removeEventListener("online", handleResumeRefresh);
+      if (appStateHandle) {
+        appStateHandle.remove().catch(() => {});
+      }
+    };
+  }, [orderId, baseUrl, fetchOrder]);
 
   const deliveryConfirmed = ["delivered", "completed"].includes(
     String(orderData?.orderStatus || "").toLowerCase()
@@ -289,7 +392,7 @@ export default function OrderTracking() {
       </>
     );
 
-  if (error)
+  if (error && !orderData)
     return (
       <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
         <Header2 />
@@ -299,6 +402,18 @@ export default function OrderTracking() {
           </div>
           <p className="text-sm font-semibold text-zinc-900 dark:text-white">Unable to load order</p>
           <p className="mt-1 text-xs text-red-500">{error}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              fetchOrder({ silent: false, attempt: 0 });
+            }}
+            disabled={isRefreshing}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-orange-600/20 transition hover:bg-orange-700 active:scale-95 disabled:opacity-60"
+          >
+            <RefreshCw size={14} className={isRefreshing ? "animate-spin" : ""} />
+            <span>{isRefreshing ? "Reloading..." : "Try Again"}</span>
+          </button>
         </div>
       </div>
     );
