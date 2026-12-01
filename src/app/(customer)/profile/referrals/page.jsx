@@ -395,8 +395,10 @@ export default function CustomerReferralsPage() {
                 </div>
               </section>
 
-              {/* Apply Friend's Code (for new customers who didn't enter one at signup) */}
-              {!payload.myAttribution && (
+              {/* Apply Friend's Code (only for brand-new customers before their first order) */}
+              {(typeof payload.canApplyReferralCode === "boolean"
+                ? payload.canApplyReferralCode
+                : !payload.myAttribution) && (
                 <section className="rounded-2xl border border-orange-100/90 bg-white p-3.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                   <div className="flex items-center gap-2">
                     <Tag size={14} className="text-orange-600 dark:text-orange-400" />
