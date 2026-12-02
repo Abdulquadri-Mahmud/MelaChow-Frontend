@@ -138,11 +138,33 @@ export default function CustomerReferralsPage() {
     }
   };
 
+  const resolvedShareLink = useMemo(() => {
+    const raw = String(payload?.shareLink || "").trim();
+    const fallbackOrigin = (
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      "https://melachow.com"
+    ).replace(/\/+$/, "");
+    const safeOrigin = /localhost|127\.0\.0\.1|capacitor:\/\//i.test(fallbackOrigin)
+      ? "https://melachow.com"
+      : fallbackOrigin;
+
+    if (!raw) {
+      return payload?.code
+        ? `${safeOrigin}/auth/signup?ref=${encodeURIComponent(payload.code)}`
+        : "";
+    }
+    if (/^(https?:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?/i.test(raw) || /^capacitor:\/\//i.test(raw)) {
+      return raw.replace(/^(https?:\/\/|capacitor:\/\/)[^/]+/i, safeOrigin);
+    }
+    return raw;
+  }, [payload?.shareLink, payload?.code]);
+
   const shareMessage = payload
     ? `Order delicious meals on MelaChow! Sign up with my referral code ${payload.code} and complete your first ₦${config.minOrderSubtotalNaira.toLocaleString("en-NG")}+ order within ${config.attributionExpiryDays} days:`
     : "";
 
-  const shareText = payload ? `${shareMessage} ${payload.shareLink}` : "";
+  const shareText = payload ? `${shareMessage} ${resolvedShareLink}` : "";
 
   const handleNativeShare = async () => {
     if (!payload) return;
@@ -153,7 +175,7 @@ export default function CustomerReferralsPage() {
         await Share.share({
           title: "Join me on MelaChow",
           text: shareMessage,
-          url: payload.shareLink,
+          url: resolvedShareLink,
           dialogTitle: "Share your MelaChow referral",
         });
         return;
@@ -170,7 +192,7 @@ export default function CustomerReferralsPage() {
         await navigator.share({
           title: "Join me on MelaChow",
           text: shareMessage,
-          url: payload.shareLink,
+          url: resolvedShareLink,
         });
         return;
       } catch (error) {
@@ -181,7 +203,7 @@ export default function CustomerReferralsPage() {
     }
 
     // 3. Fallback: copy full invite message + link
-    handleCopy(shareText || payload.shareLink, "link");
+    handleCopy(shareText || resolvedShareLink, "link");
   };
 
   const handleWhatsAppShare = () => {
@@ -340,7 +362,7 @@ export default function CustomerReferralsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleCopy(payload.shareLink, "link")}
+                    onClick={() => handleCopy(resolvedShareLink, "link")}
                     className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                   >
                     {copiedType === "link" ? <Check size={13} /> : <Copy size={13} />}
