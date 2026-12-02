@@ -9,6 +9,10 @@ import NativePushRuntime from "@/app/components/NativePushRuntime";
 import { fromAppUrl, toMobileHref } from "./routes.mjs";
 import { parsePendingPayment, pendingPaymentKey, isPaymentVerificationPath } from "./payment-state.mjs";
 
+if (typeof window !== "undefined") {
+  installTransport();
+}
+
 export default function NativeRuntime({ children }) {
   const router = useRouter();
   const [pending, setPending] = useState(null);

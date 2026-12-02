@@ -12,7 +12,10 @@ axios.interceptors.request.use(
     let role = 'user';
     if (config.url?.includes('/api/vendors/')) {
       role = 'vendor';
-    } else if (config.url?.includes('/api/admin/')) {
+    } else if (
+      config.url?.includes('/api/admin/') &&
+      !config.url?.includes('/api/admin/user/reviews/create-reviews')
+    ) {
       role = 'admin';
     } else if (config.url?.includes('/api/riders/') || config.url?.includes('/api/auth/rider/')) {
       role = 'rider';

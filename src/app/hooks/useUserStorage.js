@@ -66,13 +66,20 @@ export const useUserStorage = () => {
       clearTimeout(timeout);
     }
 
-    await queryClient.cancelQueries({ queryKey: ["userProfile"] });
+    await queryClient.cancelQueries();
+    queryClient.clear();
     queryClient.setQueryData(["userProfile"], null);
     sessionStorage.removeItem("splashShown");
     localStorage.removeItem("melachow_user_cache");
     localStorage.removeItem("cart");
     localStorage.removeItem("addresses");
     TokenManager.clearToken();
+    if (typeof caches !== "undefined") {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.includes("-dynamic")).map((k) => caches.delete(k)));
+      } catch {}
+    }
     window.location.replace(
       process.env.NEXT_PUBLIC_MOBILE_BUILD === "true" ? "/auth/signin/" : "/auth/signin"
     );
