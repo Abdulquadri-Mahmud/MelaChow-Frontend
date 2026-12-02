@@ -5,10 +5,41 @@ import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { ChevronLeft, ChevronRight, ArrowRight, Sparkles } from "lucide-react";
 
+const BANNER_CACHE_KEY = "melachow_public_banners_v1";
+
+const readCachedBanners = () => {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = window.localStorage.getItem(BANNER_CACHE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.banners) && parsed.banners.length > 0) {
+      return parsed.banners;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return undefined;
+};
+
+const writeCachedBanners = (banners) => {
+  if (typeof window === "undefined" || !Array.isArray(banners)) return;
+  try {
+    window.localStorage.setItem(
+      BANNER_CACHE_KEY,
+      JSON.stringify({ banners, savedAt: Date.now() })
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+};
+
 const fetchBanners = async () => {
-  const { data } = await axios.get("/api/banners/public", { timeout: 10000 });
+  const { data } = await axios.get("/api/banners/public", { timeout: 20000 });
   if (!data?.success) throw new Error("Banner request failed");
-  return data.banners || [];
+  const list = Array.isArray(data.banners) ? data.banners : [];
+  writeCachedBanners(list);
+  return list;
 };
 
 export default function DynamicBannerCarousel({ fallback: Fallback }) {
@@ -17,12 +48,42 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
   const [active, setActive] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
-  const { data: banners, isLoading } = useQuery({
+  const {
+    data: banners,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["public-banners"],
     queryFn: fetchBanners,
+    initialData: readCachedBanners,
+    initialDataUpdatedAt: 0,
     staleTime: 300000,
-    retry: false,
+    retry: 3,
+    retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 8000),
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
   });
+
+  // Automatically recover as soon as the device regains connectivity or returns to foreground
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleRecover = () => {
+      if (isError || (!banners?.length && !isFetching)) {
+        refetch();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") handleRecover();
+    };
+    window.addEventListener("online", handleRecover);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("online", handleRecover);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [isError, banners?.length, isFetching, refetch]);
 
   // Auto-play timer with pause-on-hover/touch
   useEffect(() => {
