@@ -60,10 +60,8 @@ export default function RootPage() {
 
     const timer = setTimeout(() => {
       if (!user) {
-        // The Capacitor app serves Next's static export from local assets. A
-        // full document navigation avoids relying on an RSC route-data fetch
-        // for the first screen after an expired session.
-        window.location.replace("/auth/signin/");
+        // Allow guests straight onto Home to browse nearby restaurants & foods
+        router.replace("/home");
         return;
       }
 

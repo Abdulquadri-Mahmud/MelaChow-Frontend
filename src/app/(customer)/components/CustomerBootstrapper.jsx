@@ -6,11 +6,14 @@ import { usePathname, useRouter } from "next/navigation";
 import SplashScreen from "@/app/components/SplashScreen";
 import CustomerLogoutHandler from "./CustomerLogoutHandler";
 
-// Routes that should be accessible to guests (no auth required)
-// NOTE: /home is intentionally NOT here — it requires authentication.
-// Unauthenticated users (expired token) must be redirected to /auth/signin.
+// Routes accessible to guests (no login required — sign-in is requested at checkout or account-only actions)
 const GUEST_ALLOWED_ROUTES = [
     "/",
+    "/home",
+    "/orders",
+    "/cart",
+    "/support",
+    "/profile",
     "/all-restaurants",
     "/all-foods",
     "/search",
@@ -37,6 +40,7 @@ export default function CustomerBootstrapper({ children }) {
         normalizedPath.startsWith("/profile/wallet/verify");
     const isRestaurantRoute = pathname?.startsWith("/restaurants/");
     const isFoodDetailsRoute = pathname?.startsWith("/food-details/");
+    const isComboDetailsRoute = pathname?.startsWith("/combo-details/");
 
     // Determine if user is authenticated
     const isAuthenticated = !!user;
@@ -73,11 +77,18 @@ export default function CustomerBootstrapper({ children }) {
         if (!hasCheckedSession || error) return;
 
         // Check if this is a protected route
-        const isProtectedRoute = !isGuestAllowedRoute && !isPaymentVerifyRoute && !isRestaurantRoute && !isFoodDetailsRoute;
+        const isProtectedRoute = !isGuestAllowedRoute && !isPaymentVerifyRoute && !isRestaurantRoute && !isFoodDetailsRoute && !isComboDetailsRoute;
 
         // Only redirect if route is protected AND user is not authenticated
         if (isProtectedRoute && !isAuthenticated && !isRedirecting) {
             if (sessionStorage.getItem("melachow_logout_transition") === "1") return;
+            try {
+                if (pathname && pathname.startsWith("/") && !pathname.startsWith("/auth/")) {
+                    sessionStorage.setItem("melachow_post_login_redirect", pathname);
+                }
+            } catch {
+                // ignore storage errors
+            }
             console.log('[CustomerBootstrapper] Redirecting unauthenticated user from protected route:', pathname);
             setIsRedirecting(true);
             if (process.env.NEXT_PUBLIC_MOBILE_BUILD === "true") {

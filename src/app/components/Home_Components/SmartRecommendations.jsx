@@ -157,8 +157,13 @@ const RecommendationSection = ({ title, icon: Icon, items, customerAddress, near
 export default function SmartRecommendations({ user }) {
     const customerAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
     const customerAddressId = customerAddress?._id || customerAddress?.id || null;
-    const customerCoords = getCoordinates(customerAddress);
     const { userLocation } = useLocationStore();
+    const savedCoords = getCoordinates(customerAddress);
+    const guestCoords =
+        Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))
+            ? { lat: Number(userLocation.lat), lng: Number(userLocation.lng) }
+            : null;
+    const customerCoords = savedCoords || guestCoords;
     const targetCity = userLocation?.city || customerAddress?.city || customerAddress?.cityName || "";
     const targetState = userLocation?.state || customerAddress?.state || customerAddress?.stateName || "";
 

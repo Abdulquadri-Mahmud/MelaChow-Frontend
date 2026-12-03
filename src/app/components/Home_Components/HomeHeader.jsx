@@ -8,9 +8,11 @@ import { useCart } from "@/app/context/CartContext";
 import { useRouter } from "next/navigation";
 import NotificationBell from "@/app/components/NotificationBell";
 import ProfileIconWithBadge from "../App_Header/ProfileIconWithBadge";
+import { useLocationStore } from "@/app/store/userLocationStore";
 
-export default function HomeHeader() {
+export default function HomeHeader({ onGuestLocationClick }) {
   const { user, isLoading } = useUserStorage();
+  const { userLocation } = useLocationStore();
   const { cartItemCount } = useCart();
   const router = useRouter();
   const totalItems = cartItemCount;
@@ -26,15 +28,18 @@ export default function HomeHeader() {
   }, []);
 
   const defaultAddress = user?.addresses?.find(addr => addr.isDefault) || user?.addresses?.[0];
-  const defaultCity = defaultAddress?.city || defaultAddress?.cityName;
-  const defaultState = defaultAddress?.state || defaultAddress?.stateName;
+  const defaultCity = defaultAddress?.city || defaultAddress?.cityName || userLocation?.city;
+  const defaultState = defaultAddress?.state || defaultAddress?.stateName || userLocation?.state;
   const defaultLocation = defaultAddress?.addressLine
     || defaultAddress?.formattedAddress
+    || userLocation?.addressLine
     || [defaultCity, defaultState].filter(Boolean).join(", ");
 
   const handleLocationClick = () => {
     if (user) {
       router.push('/profile/address');
+    } else if (typeof onGuestLocationClick === "function") {
+      onGuestLocationClick();
     } else {
       router.push('/auth/signin');
     }
@@ -85,10 +90,19 @@ export default function HomeHeader() {
             {/* Right Section: Actions & User */}
             <div className="flex items-center gap-3 md:gap-4">
 
-              {/* Notification Bell with connection state handling built in */}
-              <div className="p-0.5">
-                <NotificationBell />
-              </div>
+              {/* Notification Bell (logged in) or Sign In pill (guest) */}
+              {user ? (
+                <div className="p-0.5">
+                  <NotificationBell />
+                </div>
+              ) : (
+                <Link
+                  href="/auth/signin"
+                  className="rounded-xl bg-orange-600 px-3 py-2 text-xs font-bold text-white shadow-sm shadow-orange-600/20 active:scale-95 transition"
+                >
+                  Sign In
+                </Link>
+              )}
 
               {/* Cart Button - Styled for Premium Feel */}
               <Link href="/orders?activeTab=cart" className="p-0.5">

@@ -250,7 +250,7 @@ const EmptyState = ({ city, selectedCuisine, onClear }) => (
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // MAIN EXPORT
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-export default function VendorList({ user }) {
+export default function VendorList({ user, onOpenGuestLocation }) {
   const [mounted, setMounted] = React.useState(false);
   const { userLocation, syncWithUserAddress } = useLocationStore();
   const searchParams = useSearchParams();
@@ -259,7 +259,12 @@ export default function VendorList({ user }) {
     searchParams.get("promo") === "free-delivery";
   const customerAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
   const customerAddressId = customerAddress?._id || customerAddress?.id || null;
-  const customerCoords = getCoordinates(customerAddress);
+  const savedCoords = getCoordinates(customerAddress);
+  const guestCoords =
+    Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))
+      ? { lat: Number(userLocation.lat), lng: Number(userLocation.lng) }
+      : null;
+  const customerCoords = savedCoords || guestCoords;
   const resolvedCity = userLocation?.city || customerAddress?.city || customerAddress?.cityName || "";
   const resolvedState = userLocation?.state || customerAddress?.state || customerAddress?.stateName || "";
   const canQueryNearby = Boolean(customerAddressId || customerCoords || (resolvedCity && resolvedState));
@@ -390,6 +395,35 @@ export default function VendorList({ user }) {
       );
     }
   }, [mounted, isLoading, isError, allVendors.length, topRatedVendors.length, userLocation?.city, userLocation?.state, filterFreeDelivery]);
+
+  // ── Guest without location yet ───────────────────────────────────────────────────────────────
+  if (mounted && !user && !canQueryNearby) {
+    return (
+      <div className="px-2 py-2">
+        <div className="rounded-2xl border border-orange-100 dark:border-orange-500/20 bg-orange-50/60 dark:bg-orange-500/10 p-5 text-center">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-zinc-900 shadow-xs">
+            <MapPin className="text-orange-500" size={20} />
+          </div>
+          <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+            Find restaurants near you
+          </h3>
+          <p className="mx-auto mt-1 max-w-[260px] text-xs text-zinc-500 dark:text-zinc-400">
+            Share your location or pick your area to browse nearby kitchens and menus.
+          </p>
+          {typeof onOpenGuestLocation === "function" && (
+            <button
+              type="button"
+              onClick={onOpenGuestLocation}
+              className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-orange-600/20 active:scale-95 transition"
+            >
+              <MapPin size={14} />
+              Set Your Location
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // ── Loading / Network Error (keep skeleton rendering until data loads) ───────────────────────
   if (!mounted || isLoading || (isError && allVendors.length === 0)) {
