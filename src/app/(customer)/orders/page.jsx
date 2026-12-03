@@ -164,9 +164,9 @@ function OrdersContent() {
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex flex-col transition-colors duration-300">
       <Header2 />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-2 md:p-4">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-2 pt-3 md:p-4 md:pt-5">
         {/* Custom Tabs */}
-        <div className="flex bg-orange-50/80 dark:bg-zinc-800/70 border border-orange-200/70 dark:border-orange-500/20 p-1 rounded w-full max-w-md mx-auto mb-6 sticky top-[72px] z-20 backdrop-blur-md">
+        <div className="flex bg-orange-50/80 dark:bg-zinc-800/70 border border-orange-200/70 dark:border-orange-500/20 p-1 rounded w-full max-w-md mx-auto mt-1 mb-6 sticky top-[76px] z-20 backdrop-blur-md">
           <button
             onClick={() => {
               setActiveTab("cart");

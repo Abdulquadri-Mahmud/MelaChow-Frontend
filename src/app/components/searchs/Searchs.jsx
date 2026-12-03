@@ -149,6 +149,7 @@ export default function FoodSearchMobile() {
   const [error, setError] = useState(null);
   const [retrySearch, setRetrySearch] = useState(0);
   const [trending, setTrending] = useState([]);
+  const [loadingTrending, setLoadingTrending] = useState(true);
   const [recentSearches, setRecentSearches] = useState([]);
   const [autocomplete, setAutocomplete] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -253,6 +254,7 @@ export default function FoodSearchMobile() {
     if (!hydrated) return;
     const controller = new AbortController();
     const fetchTrending = async () => {
+      setLoadingTrending(true);
       try {
         const res = await axios.get(`${baseUrl}/search/food/trending`, {
           params: { limit: 8, ...locationParams },
@@ -264,6 +266,10 @@ export default function FoodSearchMobile() {
       } catch (err) {
         if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
         console.error("Trending Error:", err);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingTrending(false);
+        }
       }
     };
     fetchTrending();
@@ -840,16 +846,28 @@ export default function FoodSearchMobile() {
                 )}
             </section>
 
-            {trending.length > 0 && (
+            {(loadingTrending || trending.length > 0) && (
               <section>
                 <h2 className="mb-3 text-base font-bold text-zinc-900 dark:text-white">Popular Searches</h2>
-                <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-                  {trending.map((trend) => (
-                    <button key={trend._id || trend.keyword} type="button" onClick={() => submitSearch(trend.keyword)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-orange-200/70 bg-orange-50/40 px-3 py-2 text-xs font-semibold text-zinc-800 shadow-sm transition hover:border-orange-400 hover:bg-orange-50 hover:text-orange-600 dark:border-orange-500/20 dark:bg-orange-500/5 dark:text-zinc-100 dark:hover:border-orange-500/50">
-                      <Flame size={15} className="text-orange-500" />{trend.keyword}
-                    </button>
-                  ))}
-                </div>
+                {loadingTrending && trending.length === 0 ? (
+                  <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+                    {[96, 112, 84, 120, 92, 104].map((w, idx) => (
+                      <div
+                        key={idx}
+                        style={{ width: `${w}px` }}
+                        className="h-9 shrink-0 rounded-full bg-zinc-200/80 dark:bg-zinc-800 animate-pulse"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+                    {trending.map((trend) => (
+                      <button key={trend._id || trend.keyword} type="button" onClick={() => submitSearch(trend.keyword)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-orange-200/70 bg-orange-50/40 px-3 py-2 text-xs font-semibold text-zinc-800 shadow-sm transition hover:border-orange-400 hover:bg-orange-50 hover:text-orange-600 dark:border-orange-500/20 dark:bg-orange-500/5 dark:text-zinc-100 dark:hover:border-orange-500/50">
+                        <Flame size={15} className="text-orange-500" />{trend.keyword}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </section>
             )}
 

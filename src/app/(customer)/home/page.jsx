@@ -13,12 +13,13 @@ import VendorList from "@/app/components/Home_Components/VendorList";
 import PromoAnnouncementBanner from "@/app/components/Home_Components/PromoAnnouncementBanner";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import AddressModal from "@/app/modals/AddressModal";
+import DeliveredOrderReviewPrompt from "@/app/components/Home_Components/DeliveredOrderReviewPrompt";
 
 export default function HomePage() {
   const [isAddressOpen, setIsAddressOpen] = useState(false);
   const { user, isLoading } = useUserStorage();
 
-  // Autoen modal if user has no saved addresses
+  // Auto-open modal if user has no saved addresses
   useEffect(() => {
     const defaultAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
     const hasCoordinates = Number.isFinite(Number(defaultAddress?.coordinates?.lat ?? defaultAddress?.latitude)) && Number.isFinite(Number(defaultAddress?.coordinates?.lng ?? defaultAddress?.longitude));
@@ -54,7 +55,8 @@ export default function HomePage() {
         setIsOpen={setIsAddressOpen}
       />
 
+      {/* Delivered Order Rating Prompt */}
+      <DeliveredOrderReviewPrompt user={user} />
     </div>
   );
 }
-

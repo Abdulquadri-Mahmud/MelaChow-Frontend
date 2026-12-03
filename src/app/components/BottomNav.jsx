@@ -89,7 +89,7 @@ export default function BottomBar() {
 
       {/* ── Nav bar ── no overflow clipping issue since Order button is outside */}
       <nav
-        className="rounded-t-[24px] border-t-2 border-x border-orange-200/80 bg-white/95 backdrop-blur-md px-2 pt-2 shadow-[0_-8px_32px_rgba(249,115,22,0.10)] dark:border-orange-500/25 dark:bg-[#09090b]/95 dark:shadow-[0_-8px_32px_rgba(0,0,0,0.4)] pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        className="rounded-t-[24px] border-t border-x border-zinc-200/80 bg-white/95 backdrop-blur-md px-2 pt-2 shadow-[0_-6px_24px_rgba(15,23,42,0.06)] dark:border-zinc-800/90 dark:bg-[#09090b]/95 dark:shadow-[0_-8px_32px_rgba(0,0,0,0.4)] pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
       >
         <div className="grid grid-cols-5 items-end">
           {navItems.map((item) => {
