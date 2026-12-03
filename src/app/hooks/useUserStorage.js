@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { TokenManager } from "../lib/auth-token";
 import { normalizeUserAddresses } from "../lib/addressUtils";
 import { ANALYTICS_EVENTS, resetAnalyticsIdentity, trackEvent } from "../lib/analytics/posthog";
+import { useLocationStore } from "../store/userLocationStore";
 
 /**
  * Hook for managing user data via ProfileContext (Server-Sourced Identity).
@@ -70,9 +71,12 @@ export const useUserStorage = () => {
     queryClient.clear();
     queryClient.setQueryData(["userProfile"], null);
     sessionStorage.removeItem("splashShown");
+    sessionStorage.removeItem("melachow_guest_loc_prompted");
     localStorage.removeItem("melachow_user_cache");
+    localStorage.removeItem("melachow_location");
     localStorage.removeItem("cart");
     localStorage.removeItem("addresses");
+    useLocationStore.getState().clearLocation();
     TokenManager.clearToken();
     if (typeof caches !== "undefined") {
       try {

@@ -31,16 +31,18 @@ export default function HomePage() {
     }
   }, [user, isLoading]);
 
-  // Auto-prompt guest users once to set their location if none is stored yet
+  // Auto-prompt guest users immediately on Home if they have no GPS coordinates
+  // and have not explicitly selected a guest location yet
   useEffect(() => {
     if (!hasCheckedSession || isLoading || user) return;
-    const hasGuestLocation = Boolean(
-      (Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))) ||
-      (userLocation?.city && userLocation?.state)
+    const hasCoords =
+      Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng));
+    const hasExplicitGuestPick = Boolean(
+      userLocation?.source === "guest" && userLocation?.city && userLocation?.state
     );
-    if (!hasGuestLocation && typeof window !== "undefined" && sessionStorage.getItem("melachow_guest_loc_prompted") !== "1") {
+    if (!hasCoords && !hasExplicitGuestPick && typeof window !== "undefined" && sessionStorage.getItem("melachow_guest_loc_prompted") !== "1") {
       sessionStorage.setItem("melachow_guest_loc_prompted", "1");
-      const timer = window.setTimeout(() => setIsGuestLocationOpen(true), 500);
+      const timer = window.setTimeout(() => setIsGuestLocationOpen(true), 250);
       return () => window.clearTimeout(timer);
     }
   }, [hasCheckedSession, isLoading, user, userLocation]);

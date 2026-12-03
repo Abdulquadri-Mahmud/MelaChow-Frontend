@@ -101,6 +101,7 @@ export default function GuestLocationModal({ isOpen, onClose }) {
           resolved?.formattedAddress ||
           [resolved?.city, resolved?.state].filter(Boolean).join(", ") ||
           "Current Location",
+        source: "guest",
       };
 
       setLocation(nextLocation);
@@ -123,6 +124,7 @@ export default function GuestLocationModal({ isOpen, onClose }) {
         item?.addressLine ||
         item?.formattedAddress ||
         [item?.city, item?.state].filter(Boolean).join(", "),
+      source: "guest",
     };
     setLocation(nextLocation);
     toast.success(`Showing restaurants near ${nextLocation.city || nextLocation.addressLine}`);
@@ -134,6 +136,7 @@ export default function GuestLocationModal({ isOpen, onClose }) {
       city: loc.city,
       state: loc.state,
       addressLine: `${loc.city}, ${loc.state}`,
+      source: "guest",
     });
     toast.success(`Showing restaurants in ${loc.city}`);
     onClose?.();
