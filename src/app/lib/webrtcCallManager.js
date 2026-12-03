@@ -13,12 +13,12 @@ const DEFAULT_STUN = [
   },
 ];
 
-const DISCONNECT_STABILIZE_MS = 3500;
-const RECOVERY_TIMEOUT_MS = 28000;
-const MAX_ICE_RESTARTS = 3;
-const ICE_RESTART_BACKOFF_MS = [0, 5000, 10000];
+const DISCONNECT_STABILIZE_MS = 5000;
+const RECOVERY_TIMEOUT_MS = 45000;
+const MAX_ICE_RESTARTS = 4;
+const ICE_RESTART_BACKOFF_MS = [0, 4000, 8000, 14000];
 const STATS_POLL_INTERVAL_MS = 3000;
-const MEDIA_STALL_TICKS_THRESHOLD = 3; // 9 seconds of 0 inbound packets after media flowed
+const MEDIA_STALL_TICKS_THRESHOLD = 5; // 15 seconds of 0 inbound packets after media flowed
 
 /**
  * Production WebRTC audio-only peer connection manager.
@@ -528,7 +528,8 @@ export class WebRTCCallManager {
   }
 
   _scheduleNextIceRestart(reason, immediate = false) {
-    if (this.cleanedUp || !this.pc || this._isHealthy()) return;
+    const forceRestart = reason === "media_stalled" || reason === "network_switch" || reason?.endsWith("_media_stalled");
+    if (this.cleanedUp || !this.pc || (this._isHealthy() && !forceRestart)) return;
     if (this.recoveryRetryTimer || this.politeRestartDelayTimer) return;
 
     if (this.recoveryAttempts >= MAX_ICE_RESTARTS) {
@@ -549,7 +550,7 @@ export class WebRTCCallManager {
     const triggerRestart = async () => {
       this.recoveryRetryTimer = null;
       this.politeRestartDelayTimer = null;
-      if (this.cleanedUp || !this.pc || this._isHealthy()) return;
+      if (this.cleanedUp || !this.pc || (this._isHealthy() && !forceRestart)) return;
 
       const attemptNum = ++this.recoveryAttempts;
       this.totalIceRestarts += 1;
@@ -563,7 +564,7 @@ export class WebRTCCallManager {
         reason,
         attempt: attemptNum,
         preferRelayFallback:
-          attemptNum === MAX_ICE_RESTARTS && this.latestIceMeta.hasTurn,
+          attemptNum >= 2 && this.latestIceMeta.hasTurn,
       });
 
       if (!ok && this.recoveryAttempts < MAX_ICE_RESTARTS && !this._isHealthy()) {
@@ -596,7 +597,8 @@ export class WebRTCCallManager {
       if (this.cleanedUp || !this.pc || this.pc.connectionState === "closed") {
         return false;
       }
-      if (this._isHealthy() && reason !== "network_switch") {
+      const forceRestart = reason === "media_stalled" || reason === "network_switch" || reason?.endsWith("_media_stalled");
+      if (this._isHealthy() && !forceRestart) {
         return true;
       }
       if (this.makingOffer) {
