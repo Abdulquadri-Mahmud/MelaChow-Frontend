@@ -347,14 +347,28 @@ export default function VendorList({ user, onOpenGuestLocation }) {
 
 
   const { topRatedVendors, nearbyVendors } = useMemo(() => {
-    const byRating = (a, b) =>
+    // Bayesian weighted score (m = 5, baseline C = 4.0) so proven restaurants
+    // with many strong reviews rank fairly alongside single-review 5-star spots.
+    const BAYESIAN_M = 5;
+    const BAYESIAN_C = 4.0;
+    const weightedScore = (v) => {
+      const r = Number(v.rating || 0);
+      const count = Math.max(0, Number(v.ratingCount || 0));
+      return (count / (count + BAYESIAN_M)) * r + (BAYESIAN_M / (count + BAYESIAN_M)) * BAYESIAN_C;
+    };
+    const byWeightedRating = (a, b) =>
+      weightedScore(b) - weightedScore(a) ||
       Number(b.rating || 0) - Number(a.rating || 0) ||
       Number(b.ratingCount || 0) - Number(a.ratingCount || 0);
-    // Calculate Top Rated strictly from restaurants within the admin-configured discovery distance km
-    const ratedHigh = allVendors.filter((v) => Number(v.rating || 0) >= 4.0).sort(byRating).slice(0, 10);
+
+    // Top Rated: 3.5+ stars within the discovery radius, sorted by weighted score
+    const ratedHigh = allVendors
+      .filter((v) => Number(v.rating || 0) >= 3.5)
+      .sort(byWeightedRating)
+      .slice(0, 10);
     const topRated = ratedHigh.length > 0
       ? ratedHigh
-      : allVendors.filter((v) => Number(v.rating || 0) > 0).sort(byRating).slice(0, 10);
+      : allVendors.filter((v) => Number(v.rating || 0) > 0).sort(byWeightedRating).slice(0, 10);
 
     return {
       topRatedVendors: topRated,
