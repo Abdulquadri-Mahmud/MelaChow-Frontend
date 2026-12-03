@@ -3,7 +3,6 @@ import { ApiProvider } from "./context/ApiContext";
 import { SocketProvider } from "./context/SocketContext";
 import QueryProvider from "./providers/QueryProvider";
 import SwipeableToaster from "./components/toast/SwipeableToaster";
-import NativeSplashVideo from "./components/NativeSplashVideo";
 import "@/app/lib/api"; // Register axios interceptors
 
 export const viewport = {
@@ -227,7 +226,6 @@ export default function RootLayout({ children }) {
                 <ChunkLoadRecovery />
                 <RoutePrefetcher />
                 <InstallPWA />
-                <NativeSplashVideo />
               </SocketProvider>
             </QueryProvider>
           </ApiProvider>
