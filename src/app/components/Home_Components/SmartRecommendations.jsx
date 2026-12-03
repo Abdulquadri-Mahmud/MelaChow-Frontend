@@ -227,7 +227,7 @@ export default function SmartRecommendations({ user }) {
             : arrays.budgetFriendly || [];
 
     return (
-        <div className="flex flex-col gap-1 pb-2">
+        <div className="flex flex-col gap-4 pb-2">
             {/* Popular Near You — always populated without 48h time-decay */}
             <RecommendationSection
                 title="Popular Near You"
