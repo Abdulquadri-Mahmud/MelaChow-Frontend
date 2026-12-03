@@ -9,7 +9,7 @@ import { useApi } from "@/app/context/ApiContext";
 import { useSocket } from "@/app/context/SocketContext";
 import ReviewModal from "@/app/modals/ReviewModal";
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_PROMPT_AGE_MS = 48 * 60 * 60 * 1000; // Only ask within 48 hours of delivery
 
 function getOrderPromptKeys(order) {
   return [...new Set([order?._id, order?.id, order?.orderId].filter(Boolean).map(String))];
@@ -94,30 +94,47 @@ export default function DeliveredOrderReviewPrompt({ user }) {
     };
   }, [socket, user?._id, user?.id, queryClient]);
 
-  const unreviewedDeliveredOrder = useMemo(() => {
+  // Industry-standard algorithm (Uber Eats / Glovo / Chowdeck):
+  // 1. Sort all delivered orders strictly by delivery time DESC and inspect ONLY the #1 most recent order.
+  // 2. Never fall back to older orders from days ago if the latest order was already reviewed or dismissed.
+  // 3. Expire after 48 hours so customers are never prompted for stale orders.
+  const latestEligibleOrder = useMemo(() => {
     const orders = Array.isArray(data?.orders) ? data.orders : [];
-    const now = Date.now();
-    return (
-      orders.find((order) => {
+    const deliveredOrders = orders
+      .filter((order) => {
         const status = String(order?.orderStatus || order?.status || "").toLowerCase();
-        if (!["delivered", "completed"].includes(status)) return false;
-        if (!Array.isArray(order?.items) || order.items.length === 0) return false;
-        if (order?.isReviewed || order?.hasReview || order?.reviewed) return false;
-        const ts = new Date(order.deliveredAt || order.updatedAt || order.createdAt || 0).getTime();
-        if (ts > 0 && now - ts > SEVEN_DAYS_MS) return false;
-        return !isOrderAlreadyPrompted(order);
-      }) || null
-    );
+        return ["delivered", "completed"].includes(status) && Array.isArray(order?.items) && order.items.length > 0;
+      })
+      .sort((a, b) => {
+        const tsA = new Date(a.deliveredAt || a.updatedAt || a.createdAt || 0).getTime();
+        const tsB = new Date(b.deliveredAt || b.updatedAt || b.createdAt || 0).getTime();
+        return tsB - tsA;
+      });
+
+    const mostRecent = deliveredOrders[0];
+    if (!mostRecent) return null;
+
+    // Server-side database truth: if already reviewed on any device, never prompt again
+    if (mostRecent.isReviewed || mostRecent.hasReview || mostRecent.reviewed) return null;
+
+    // Strict 48-hour recency window
+    const deliveredTs = new Date(mostRecent.deliveredAt || mostRecent.updatedAt || mostRecent.createdAt || 0).getTime();
+    if (!deliveredTs || Date.now() - deliveredTs > MAX_PROMPT_AGE_MS) return null;
+
+    // One-shot per order: if already dismissed or prompted, stop — never walk back to older orders
+    if (isOrderAlreadyPrompted(mostRecent)) return null;
+
+    return mostRecent;
   }, [data?.orders]);
 
   useEffect(() => {
-    if (!unreviewedDeliveredOrder || reviewModalOpen) return undefined;
+    if (!latestEligibleOrder || reviewModalOpen) return undefined;
     const timer = window.setTimeout(() => {
-      setActiveOrder(unreviewedDeliveredOrder);
+      setActiveOrder(latestEligibleOrder);
       setBannerVisible(true);
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [unreviewedDeliveredOrder, reviewModalOpen]);
+  }, [latestEligibleOrder, reviewModalOpen]);
 
   const firstItem = activeOrder?.items?.[0] || null;
   const vendorId = activeOrder && firstItem ? resolveVendorIdFromOrder(activeOrder, firstItem) : null;
@@ -207,6 +224,7 @@ export default function DeliveredOrderReviewPrompt({ user }) {
           onClose={() => {
             setReviewModalOpen(false);
             setActiveOrder(null);
+            queryClient.invalidateQueries({ queryKey: ["userOrders", user?._id || user?.id] });
           }}
           food={{
             ...firstItem,
