@@ -161,6 +161,7 @@ public class MainActivity extends BridgeActivity {
         if (bridge != null && bridge.getServerUrl() == null) {
             bridge.setWebViewClient(new ExportWebViewClient(bridge));
         }
+        handleDeepLinkIntent(getIntent());
     }
 
     @Override
@@ -168,6 +169,33 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIncomingCallIntent(intent);
+        handleDeepLinkIntent(intent);
+    }
+
+    private void handleDeepLinkIntent(Intent intent) {
+        if (intent == null || bridge == null || bridge.getWebView() == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        if (!"melachow".equalsIgnoreCase(data.getScheme()) || !"app".equalsIgnoreCase(data.getHost())) {
+            return;
+        }
+        String path = data.getPath();
+        if (path == null || path.isEmpty() || "/".equals(path)) return;
+        String query = data.getEncodedQuery();
+        String localBase = bridge.getLocalUrl();
+        if (localBase == null || localBase.isEmpty()) return;
+        String targetUrl = localBase.replaceAll("/+$", "") + path + (query != null && !query.isEmpty() ? "?" + query : "");
+
+        // Skip native startup splash background when returning directly from Paystack / deep link
+        initialWebPageVisible = true;
+        startupHandler.removeCallbacks(startupTimeout);
+        clearStartupWebViewBackground();
+
+        runOnUiThread(() -> {
+            if (bridge != null && bridge.getWebView() != null) {
+                bridge.getWebView().loadUrl(targetUrl);
+            }
+        });
     }
 
     private void handleIncomingCallIntent(Intent intent) {

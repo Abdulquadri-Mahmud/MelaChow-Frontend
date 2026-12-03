@@ -8,10 +8,33 @@ import { useEffect, useRef } from "react";
 const MINIMUM_SPLASH_MS = process.env.NEXT_PUBLIC_MOBILE_BUILD === "true" ? 0 : 300;
 const LOGOUT_SPLASH_MS = 1200;
 
+function readPendingPaymentPath() {
+  if (typeof window === "undefined" || process.env.NEXT_PUBLIC_MOBILE_BUILD !== "true") {
+    return null;
+  }
+  try {
+    const rawPending = window.localStorage.getItem("melachow.mobile.pending-payment");
+    if (!rawPending) return null;
+    const parsed = JSON.parse(rawPending);
+    if (
+      parsed?.path &&
+      typeof parsed.path === "string" &&
+      parsed.path.startsWith("/") &&
+      Date.now() - Number(parsed.createdAt || 0) < 24 * 60 * 60 * 1000
+    ) {
+      return parsed.path;
+    }
+  } catch {
+    // Ignore malformed localStorage entries
+  }
+  return null;
+}
+
 export default function RootPage() {
   const router = useRouter();
   const { user, hasCheckedSession, hasCachedSession, isLoading, isFetching, error, refetchProfile } = useUserStorage();
   const splashStartedAt = useRef(Date.now());
+  const pendingPaymentPath = readPendingPaymentPath();
 
   useEffect(() => {
     const elapsed = Date.now() - splashStartedAt.current;
@@ -25,19 +48,9 @@ export default function RootPage() {
       return () => clearTimeout(timer);
     }
 
-    if (process.env.NEXT_PUBLIC_MOBILE_BUILD === "true") {
-      try {
-        const rawPending = localStorage.getItem("melachow.mobile.pending-payment");
-        if (rawPending) {
-          const parsed = JSON.parse(rawPending);
-          if (parsed?.path && typeof parsed.path === "string" && parsed.path.startsWith("/") && Date.now() - Number(parsed.createdAt || 0) < 24 * 60 * 60 * 1000) {
-            router.replace(parsed.path);
-            return undefined;
-          }
-        }
-      } catch {
-        // Ignore malformed localStorage entries
-      }
+    if (pendingPaymentPath) {
+      router.replace(pendingPaymentPath);
+      return undefined;
     }
 
     // 1. Returning users with a saved token + cached profile navigate immediately
@@ -76,6 +89,19 @@ export default function RootPage() {
 
     return () => clearTimeout(timer);
   }, [user, hasCheckedSession, hasCachedSession, isLoading, isFetching, error, router]);
+
+  if (pendingPaymentPath) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+          <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+            Verifying your payment...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return <SplashScreen startupError={hasCheckedSession && !isFetching && Boolean(error)} onRetry={() => refetchProfile()} />;
 }
