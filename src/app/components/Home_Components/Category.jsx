@@ -15,7 +15,7 @@ import {
 export default function CategoryList() {
     const router = useRouter();
 
-    const { data: categories = [], isLoading: loading } = useCategories();
+    const { data: categories = [], isLoading: loading, isError } = useCategories();
     const visibleCategories = categories.slice(0, 15);
     const [activeCategory, setActiveCategory] = useState(null);
 
@@ -32,8 +32,8 @@ export default function CategoryList() {
         router.push(`/search?category=${encodeURIComponent(query)}`);
     };
 
-    // Skeleton loader component
-    if (loading) {
+    // Skeleton loader component (keep showing while loading or recovering from a network error with no cache)
+    if (loading || (isError && visibleCategories.length === 0)) {
         return (
             <div className="mt-3 sm:mt-6">
                 <div className="flex items-center justify-between mb-2.5 px-1 sm:mb-4">

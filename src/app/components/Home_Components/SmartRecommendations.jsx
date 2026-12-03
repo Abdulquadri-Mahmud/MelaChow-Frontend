@@ -127,9 +127,9 @@ const RecommendationSection = ({ title, icon: Icon, items, customerAddress, near
     if (!items || items.length === 0) return null;
  
     return (
-        <div className="mt-2 px-0">
+        <div className="mt-0.5 px-0">
             {/* Header */}
-            <div className="mb-2.5 flex items-center justify-between px-2">
+            <div className="mb-1.5 flex items-center justify-between px-2">
                 <div className="flex items-center gap-2">
                     <div className={`p-1.5 rounded-lg ${accentBg}`}>
                         <Icon className={accentColor} size={15} />
@@ -142,7 +142,7 @@ const RecommendationSection = ({ title, icon: Icon, items, customerAddress, near
             </div>
  
             <div
-                className="flex gap-3 overflow-x-auto scroll pb-3 snap-x snap-mandatory scrollbar-hide no-scrollbar"
+                className="flex gap-3 overflow-x-auto scroll pb-1.5 snap-x snap-mandatory scrollbar-hide no-scrollbar"
                 style={{ scrollSnapType: "x mandatory", WebkitOverflowScrolling: "touch" }}
             >
                 {items.map((food, idx) => (
@@ -180,7 +180,7 @@ export default function SmartRecommendations({ user }) {
         [nearbyData]
     );
 
-    const { data: recommendations, isLoading } = useQuery({
+    const { data: recommendations, isLoading, isError } = useQuery({
         queryKey: ["smartRecommendations", targetCity, targetState, customerAddressId, customerCoords?.lat, customerCoords?.lng],
         queryFn: () => getRecommendations({
             city: targetCity || undefined,
@@ -190,18 +190,20 @@ export default function SmartRecommendations({ user }) {
             lng: customerCoords?.lng,
         }),
         staleTime: 1000 * 60 * 5,
-        retry: 1,
+        retry: 3,
+        retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 8000),
+        refetchOnReconnect: true,
         refetchOnWindowFocus: false,
     });
 
-    if (isLoading) {
+    if (isLoading || (isError && !recommendations?.data)) {
         return (
-            <div className="mt-2 px-2 space-y-2">
-                <div className="flex items-center gap-2 mb-4">
+            <div className="mt-1 px-2 space-y-2">
+                <div className="flex items-center gap-2 mb-3">
                     <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
                     <div className="w-48 h-6 bg-zinc-100 dark:bg-zinc-800 rounded animate-pulse" />
                 </div>
-                <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
+                <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
                     {[1, 2, 3].map(i => (
                         <div key={i} className="min-w-[280px] h-[220px] rounded-[24px] bg-zinc-100 dark:bg-zinc-800 animate-pulse flex-none" />
                     ))}
@@ -213,14 +215,19 @@ export default function SmartRecommendations({ user }) {
     if (!recommendations?.success || !recommendations?.data) return null;
 
     const { meta, data: arrays } = recommendations;
+    const popularItems = arrays.trendingNearby?.length
+        ? arrays.trendingNearby
+        : arrays.underrated?.length
+            ? arrays.underrated
+            : arrays.budgetFriendly || [];
 
     return (
         <div className="flex flex-col gap-1 pb-2">
-            {/* Popularity is based on completed orders in the customer's city. */}
+            {/* Popular Near You — always populated without 48h time-decay */}
             <RecommendationSection
                 title="Popular Near You"
                 icon={TrendingUp}
-                items={arrays.trendingNearby}
+                items={popularItems}
                 customerAddress={customerAddress}
                 nearbyVendorById={nearbyVendorById}
                 discoverySource="home_popular_nearby"

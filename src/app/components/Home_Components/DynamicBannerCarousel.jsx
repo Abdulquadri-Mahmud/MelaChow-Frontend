@@ -106,7 +106,7 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
     return () => clearInterval(timer);
   }, [banners, active, isPaused]);
 
-  if (isLoading) {
+  if (isLoading || (isError && !banners?.length)) {
     return (
       <div className="relative h-[168px] w-full overflow-hidden rounded-[20px] bg-slate-200 dark:bg-slate-800 animate-pulse sm:h-[220px] sm:rounded-[26px]">
         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 dark:via-white/5 to-transparent animate-shimmer" />

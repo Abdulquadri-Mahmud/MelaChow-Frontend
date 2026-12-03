@@ -181,7 +181,7 @@ const VendorCard = ({ vendor, customerAddress, fullWidth = false, discoverySourc
 // SECTION HEADER
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const SectionHeader = ({ title, subtitle }) => (
-  <div className="flex items-center justify-between px-2 mb-2.5">
+  <div className="flex items-center justify-between px-2 mb-1.5">
     <div>
       <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
         {title}
@@ -200,7 +200,7 @@ const SectionHeader = ({ title, subtitle }) => (
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const VendorRow = ({ vendors, customerAddress, discoverySource = "home_nearby", isRecommended = false, arrivedViaPromo = false }) => (
   <div
-    className="flex overflow-x-auto scroll gap-3 pb-3 scrollbar-hide no-scrollbar"
+    className="flex overflow-x-auto scroll gap-3 pb-1.5 scrollbar-hide no-scrollbar"
     style={{ scrollSnapType: "x mandatory", WebkitOverflowScrolling: "touch" }}
   >
     {vendors.map((v, idx) => (
@@ -391,17 +391,17 @@ export default function VendorList({ user }) {
     }
   }, [mounted, isLoading, isError, allVendors.length, topRatedVendors.length, userLocation?.city, userLocation?.state, filterFreeDelivery]);
 
-  // ── Loading ──────────────────────────────────────────────────────────────────────────────────
-  if (!mounted || isLoading) {
+  // ── Loading / Network Error (keep skeleton rendering until data loads) ───────────────────────
+  if (!mounted || isLoading || (isError && allVendors.length === 0)) {
     return (
-      <div className="space-y-6 pb-4">
+      <div className="space-y-4 pb-2">
         {/* Chip skeletons */}
         <div className="flex gap-2 overflow-x-auto scrollbar-hide no-scrollbar">
           {[1, 2, 3, 4].map((n) => <ChipSkeleton key={n} />)}
         </div>
         {/* Card skeletons */}
         <div>
-          <div className="h-5 w-40 bg-zinc-100 dark:bg-zinc-800 animate-pulse rounded-md mb-4 mx-4" />
+          <div className="h-5 w-40 bg-zinc-100 dark:bg-zinc-800 animate-pulse rounded-md mb-3 mx-4" />
           <div className="flex gap-3 overflow-x-auto scrollbar-hide no-scrollbar">
             {[1, 2, 3].map((n) => <VendorCardSkeleton key={n} />)}
           </div>
@@ -409,8 +409,6 @@ export default function VendorList({ user }) {
       </div>
     );
   }
-
-  if (isError) return null;
   // if (!userLocation) return null; // Remove this to allow rendering even without location (it will hit empty state or skeleton)
 
 
@@ -456,7 +454,7 @@ export default function VendorList({ user }) {
   }
 
   return (
-    <div className="space-y-3 pb-1">
+    <div className="space-y-1.5 pb-0">
       {filterFreeDelivery && (
         <div className="mx-2 mb-1 flex items-center justify-between gap-3 rounded border border-orange-100 bg-orange-50 px-3 py-2 dark:border-orange-500/20 dark:bg-orange-500/10">
           <div className="min-w-0">

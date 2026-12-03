@@ -31,7 +31,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-white dark:bg-zinc-950 pb-14 transition-colors duration-300">
       <HomeHeader />
-      <div className="md:px-4 p-2 space-y-4">
+      <div className="md:px-4 p-2 space-y-2.5">
         <SearchBar />
         <PromoAnnouncementBanner />
         <CategoryList />
@@ -41,7 +41,7 @@ export default function HomePage() {
           </Suspense>
         </div>
         {/* <TrendingFoods user={user} /> */}
-        <div className="space-y-4">
+        <div className="space-y-2">
           <SmartRecommendations user={user} />
           {/* <FoodList user={user} /> */}
         </div>

@@ -104,9 +104,28 @@ export default function CustomerBootstrapper({ children }) {
         setIsRedirecting(false);
     }, [pathname]);
 
-    // Keep branded content on screen until a protected page is safe to paint.
-    // Returning users with a cached session paint immediately while background
-    // revalidation runs; a 401 clears user and triggers redirect to /auth/signin.
+    // Automatically retry profile validation when connection returns
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const handleReconnect = () => {
+            if (error || !hasCheckedSession) {
+                refetchProfile?.();
+            }
+        };
+        const handleVisibility = () => {
+            if (document.visibilityState === "visible") handleReconnect();
+        };
+        window.addEventListener("online", handleReconnect);
+        document.addEventListener("visibilitychange", handleVisibility);
+        return () => {
+            window.removeEventListener("online", handleReconnect);
+            document.removeEventListener("visibilitychange", handleVisibility);
+        };
+    }, [error, hasCheckedSession, refetchProfile]);
+
+    // Never replace an active page with SplashScreen on slow/bad network.
+    // Let the current page render its own skeletons while profile/data queries
+    // retry and auto-recover once connectivity returns.
     const isProtectedRoute = !isGuestAllowedRoute && !isPaymentVerifyRoute && !isRestaurantRoute && !isFoodDetailsRoute;
     const isLogoutTransition =
         isLoggingOut ||
@@ -121,11 +140,12 @@ export default function CustomerBootstrapper({ children }) {
             </div>
         );
     }
-    if (isProtectedRoute && !hasCachedSession && error) {
-        return <SplashScreen startupError onRetry={() => refetchProfile()} />;
-    }
-    if (isProtectedRoute && ((!hasCheckedSession && !hasCachedSession) || !isAuthenticated || isRedirecting)) {
-        return <SplashScreen />;
+    if (isProtectedRoute && isRedirecting) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-white dark:bg-zinc-950">
+                <div className="h-7 w-7 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+            </div>
+        );
     }
 
     return (
