@@ -38,6 +38,7 @@ function CheckoutContent() {
   // V2 API Integration - Enhanced State Management
   const [orderError, setOrderError] = useState(null);
   const [processingStep, setProcessingStep] = useState("validating");
+  const [redirectingPayment, setRedirectingPayment] = useState(null);
 
   // Discount State
   const [couponCode, setCouponCode] = useState("");
@@ -572,16 +573,16 @@ function CheckoutContent() {
           sessionStorage.setItem("pendingOrderId", response.orderId);
         }
 
-        const serverWalletAmt = Number(response?.payment?.walletAmount ?? walletApplied);
-        const serverPaystackAmt = Number(response?.payment?.paystackAmount ?? paystackDue);
-        const msg = serverWalletAmt > 0 && serverPaystackAmt > 0
-          ? `Applying ₦${serverWalletAmt.toLocaleString()} from wallet — pay remaining ₦${serverPaystackAmt.toLocaleString()} via Paystack...`
-          : response.orderId
-          ? `Processing Order #${response.orderId}... Redirecting!`
-          : "Redirecting to payment...";
-        toast.success(msg, { duration: 2500 });
+        // Keep the full-screen processing modal visible in "Opening Secure Payment"
+        // state so the customer never sees a confusing blank gap or double-taps Pay.
+        setProcessingStep("redirecting");
+        setRedirectingPayment({
+          url: response.authorization_url,
+          orderId: response.orderId || null,
+        });
 
         window.location.href = response.authorization_url;
+        return;
       } else {
         throw new Error("Payment initialization failed - unknown response status");
       }
@@ -655,8 +656,18 @@ function CheckoutContent() {
         onClose={() => setOrderError(null)}
       />
 
-      {/* Processing Loader */}
-      {loadingInit && <OrderProcessingLoader currentStep={processingStep} />}
+      {/* Processing Loader (stays open smoothly through Paystack handoff) */}
+      {(loadingInit || redirectingPayment) && (
+        <OrderProcessingLoader
+          currentStep={redirectingPayment ? "redirecting" : processingStep}
+          redirectUrl={redirectingPayment?.url || null}
+          orderId={redirectingPayment?.orderId || null}
+          onCancelRedirect={() => {
+            setRedirectingPayment(null);
+            setLoadingInit(false);
+          }}
+        />
+      )}
 
       {/* Location Confirmation Modal */}
       <AnimatePresence>
