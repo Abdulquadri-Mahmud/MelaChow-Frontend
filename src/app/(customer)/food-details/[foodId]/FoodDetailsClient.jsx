@@ -123,6 +123,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
   // Swipeable Tabs State
   const [activeTab, setActiveTab] = useState("details"); // "details" | "reviews"
   const [swiperInstance, setSwiperInstance] = useState(null);
+  const [justAdded, setJustAdded] = useState(false);
 
   // Reviews State
   const [reviewsData, setReviewsData] = useState(null);
@@ -558,6 +559,13 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
 
     addToCart(payload);
     resetSelections();
+    setJustAdded(true);
+    window.setTimeout(() => {
+      setJustAdded(false);
+      if (isModal && onClose) {
+        onClose();
+      }
+    }, 320);
   };
 
   const checkAvailability = () => {
@@ -1083,19 +1091,20 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
 
               <button
                 onClick={handleAddToCartBaseItem}
-                disabled={!itemAvailability.available || deliveryFeeLoading || !isFoodDetailsReady}
-                className="flex-1 h-[46px] py-1 bg-zinc-900 dark:bg-zinc-100 hover:bg-medium dark:hover:bg-white disabled:bg-zinc-100 dark:disabled:bg-zinc-800 disabled:text-zinc-400 text-white dark:text-zinc-900 rounded font-medium text-[12px] capitalize tracking-[0.05em] italic flex items-center justify-between px-3.5 transition-all active:scale-[0.98] group border border-zinc-800/50 dark:border-zinc-200/50 overflow-hidden"
+                disabled={justAdded || !itemAvailability.available || deliveryFeeLoading || !isFoodDetailsReady}
+                className={`flex-1 h-[46px] py-1 rounded font-medium text-[12px] capitalize tracking-[0.05em] italic flex items-center justify-between px-3.5 transition-all active:scale-[0.98] group border overflow-hidden ${
+                  justAdded
+                    ? "bg-emerald-600 text-white border-emerald-500"
+                    : "bg-zinc-900 dark:bg-zinc-100 hover:bg-medium dark:hover:bg-white disabled:bg-zinc-100 dark:disabled:bg-zinc-800 disabled:text-zinc-400 text-white dark:text-zinc-900 border-zinc-800/50 dark:border-zinc-200/50"
+                }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  {/* <div className="p-1.5 rounded-xl bg-orange-500 text-white shadow-orange-500/20 group-hover:rotate-12 transition-transform shrink-0">
-                          <ShoppingCart size={18} />
-                       </div> */}
-                  <span className={`truncate ${itemAvailability.available && !deliveryFeeLoading ? "text-white dark:text-zinc-900 group-hover:text-orange-500" : "text-zinc-500 dark:text-zinc-400"}`}>
-                    {!itemAvailability.available ? "Sold Out" : !isFoodDetailsReady ? "Loading options" : deliveryFeeLoading ? "Checking delivery" : "Add To Cart"}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={`truncate ${justAdded ? "text-white font-bold not-italic" : itemAvailability.available && !deliveryFeeLoading ? "text-white dark:text-zinc-900 group-hover:text-orange-500" : "text-zinc-500 dark:text-zinc-400"}`}>
+                    {justAdded ? "Added to Cart ✓" : !itemAvailability.available ? "Sold Out" : !isFoodDetailsReady ? "Loading options" : deliveryFeeLoading ? "Checking delivery" : "Add To Cart"}
                   </span>
                 </div>
 
-                {itemAvailability.available && (
+                {itemAvailability.available && !justAdded && (
                   <div className="flex items-center gap-3 shrink-0 ml-2">
                     <div className="w-[1.5px] h-5 bg-white/20 dark:bg-zinc-950/20 rounded-full" />
                     <span className="text-orange-500 tabular-nums font-medium text-base">

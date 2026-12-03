@@ -6,6 +6,7 @@ import { ProfileProvider } from "@/app/context/ProfileContext";
 import { CartProvider } from "@/app/context/CartContext";
 import CustomerBootstrapper from "./components/CustomerBootstrapper";
 import ConditionalBottomNav from "@/app/components/conditional_bottom_nav/ConditionalBottomNav";
+import FloatingCartBar from "@/app/components/Cart/FloatingCartBar";
 import PWAUpdateManager from "@/app/components/PWA/PWAUpdateManager";
 import PWAInstallPrompt from "@/app/components/PWA/PWAInstallPrompt";
 import PushNotificationPrompt from "@/app/components/notifications/PushNotificationPrompt";
@@ -61,6 +62,7 @@ export default function CustomerLayout({ children }) {
                             {children}
                             {isMounted && (
                                 <>
+                                    <FloatingCartBar />
                                     <ConditionalBottomNav />
                                     <PWAUpdateManager />
                                     <PWAInstallPrompt />
