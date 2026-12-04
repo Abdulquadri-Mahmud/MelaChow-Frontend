@@ -68,7 +68,7 @@ export default function SendPage() {
     try {
       const result = await goApi.initializeSendPayment(order.id);
       if (result.payment?.authorizationUrl) window.location.assign(result.payment.authorizationUrl);
-      else if (result.payment?.paid) window.location.assign(`/go/orders/send/${order.id}`);
+      else if (result.payment?.paid) window.location.assign(`/go/orders/${order.id}?type=send`);
       else throw new Error("Payment authorization was not returned.");
     } catch (err) { setError(err?.response?.data?.message || err.message || "Payment could not be started."); }
     finally { setBusy(false); }
