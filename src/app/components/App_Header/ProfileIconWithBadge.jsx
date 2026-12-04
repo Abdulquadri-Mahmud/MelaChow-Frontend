@@ -19,8 +19,8 @@ export default function ProfileIconWithBadge({ onClick, className = "" }) {
 
     return (
         <div onClick={onClick} className={`relative cursor-pointer ${className}`}>
-            <div className="p-2 rounded-xl bg-orange-50 dark:bg-orange-500/10 text-orange-600 transition-colors hover:bg-orange-100 dark:hover:bg-orange-500/20">
-                <User size={22} strokeWidth={2.5} />
+            <div className="p-2 rounded-xl bg-orange-50/80 dark:bg-orange-500/10 border border-orange-200/70 dark:border-orange-500/25 text-orange-600 dark:text-orange-400 transition-colors hover:bg-orange-500 hover:text-white hover:border-orange-500">
+                <User size={17} strokeWidth={2.5} />
             </div>
 
             {/* Notification Badge - Small subtle indicator */}

@@ -5,10 +5,41 @@ import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { ChevronLeft, ChevronRight, ArrowRight, Sparkles } from "lucide-react";
 
+const BANNER_CACHE_KEY = "melachow_public_banners_v1";
+
+const readCachedBanners = () => {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = window.localStorage.getItem(BANNER_CACHE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.banners) && parsed.banners.length > 0) {
+      return parsed.banners;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return undefined;
+};
+
+const writeCachedBanners = (banners) => {
+  if (typeof window === "undefined" || !Array.isArray(banners)) return;
+  try {
+    window.localStorage.setItem(
+      BANNER_CACHE_KEY,
+      JSON.stringify({ banners, savedAt: Date.now() })
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+};
+
 const fetchBanners = async () => {
-  const { data } = await axios.get("/api/banners/public", { timeout: 10000 });
+  const { data } = await axios.get("/api/banners/public", { timeout: 20000 });
   if (!data?.success) throw new Error("Banner request failed");
-  return data.banners || [];
+  const list = Array.isArray(data.banners) ? data.banners : [];
+  writeCachedBanners(list);
+  return list;
 };
 
 export default function DynamicBannerCarousel({ fallback: Fallback }) {
@@ -17,12 +48,42 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
   const [active, setActive] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
-  const { data: banners, isLoading } = useQuery({
+  const {
+    data: banners,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["public-banners"],
     queryFn: fetchBanners,
+    initialData: readCachedBanners,
+    initialDataUpdatedAt: 0,
     staleTime: 300000,
-    retry: false,
+    retry: 3,
+    retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 8000),
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
   });
+
+  // Automatically recover as soon as the device regains connectivity or returns to foreground
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleRecover = () => {
+      if (isError || (!banners?.length && !isFetching)) {
+        refetch();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") handleRecover();
+    };
+    window.addEventListener("online", handleRecover);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("online", handleRecover);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [isError, banners?.length, isFetching, refetch]);
 
   // Auto-play timer with pause-on-hover/touch
   useEffect(() => {
@@ -45,11 +106,11 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
     return () => clearInterval(timer);
   }, [banners, active, isPaused]);
 
-  if (isLoading) {
+  if (isLoading || (isError && !banners?.length)) {
     return (
-      <div className="relative h-[172px] w-full overflow-hidden rounded-[26px] bg-slate-200 dark:bg-slate-800 animate-pulse sm:h-48">
+      <div className="relative h-[168px] w-full overflow-hidden rounded-[20px] bg-slate-200 dark:bg-slate-800 animate-pulse sm:h-[220px] sm:rounded-[26px]">
         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 dark:via-white/5 to-transparent animate-shimmer" />
-        <div className="p-6 space-y-3 max-w-[65%]">
+        <div className="max-w-[72%] space-y-2 p-4 sm:max-w-[65%] sm:space-y-3 sm:p-6">
           <div className="h-4 w-20 rounded-full bg-slate-300 dark:bg-slate-700" />
           <div className="h-6 w-48 rounded-xl bg-slate-300 dark:bg-slate-700" />
           <div className="h-3 w-36 rounded-lg bg-slate-300 dark:bg-slate-700" />
@@ -70,7 +131,7 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
 
   return (
     <section
-      className="group relative overflow-hidden rounded-[26px]"
+      className="group relative overflow-hidden rounded-[20px] sm:rounded-[26px]"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
@@ -84,12 +145,15 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
             )
           )
         }
-        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
         aria-label="Featured promotions"
       >
         {banners.map((b) => {
           const hasImage = !!(b.mobileImageUrl || b.imageUrl);
           const imageOnly = b.contentStyle === "image";
+          const hasTextContent = Boolean(
+            b.title?.trim() || b.description?.trim() || b.subtitle?.trim()
+          );
           const background = b.backgroundGradient
             ? `linear-gradient(${b.backgroundGradient.direction || "to right"}, ${b.backgroundGradient.from}, ${b.backgroundGradient.to})`
             : b.backgroundColor || "#ef5b0c";
@@ -99,49 +163,57 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
               key={b._id}
               type="button"
               onClick={() => b.ctaLink && router.push(b.ctaLink)}
-              className="relative h-[172px] min-w-full snap-center overflow-hidden rounded-[26px] p-4 text-left text-white shadow-lg sm:h-48 sm:p-6 transition-all duration-300 group/card cursor-pointer"
+              className="relative h-[168px] min-w-full snap-center overflow-hidden rounded-[20px] p-3.5 text-left text-white shadow-md transition-all duration-300 group/card cursor-pointer sm:h-[220px] sm:rounded-[26px] sm:p-6 sm:shadow-lg"
               style={{ background }}
-              aria-label={b.ctaText ? `${b.title}: ${b.ctaText}` : b.title}
+              aria-label={
+                b.ctaText
+                  ? `${b.title?.trim() || "Promotion"}: ${b.ctaText}`
+                  : b.title?.trim() || b.bannerType || "Promotional banner"
+              }
             >
               {/* Background Image with Zoom effect */}
               {hasImage && (
                 <img
                   src={b.mobileImageUrl || b.imageUrl}
-                  alt=""
+                  alt={b.title?.trim() || ""}
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover/card:scale-105"
                 />
               )}
 
-              {/* Gradient Mask for High Contrast */}
-              {hasImage && (
+              {/* Gradient Mask for High Contrast (skipped for clean artwork-only image banners) */}
+              {hasImage && (hasTextContent || !imageOnly) && (
                 <div
                   className={`absolute inset-0 transition-opacity ${
                     imageOnly
-                      ? "bg-gradient-to-r from-black/85 via-black/55 to-black/20"
+                      ? "bg-gradient-to-r from-black/75 via-black/45 to-black/15"
                       : "bg-gradient-to-r from-black/70 via-black/30 to-black/10 backdrop-blur-[1px]"
                   }`}
                 />
               )}
 
               {/* Decorative Subtle Background Particle Glow */}
-              <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
+              {(!imageOnly || hasTextContent) && (
+                <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
+              )}
 
               {/* Content Box */}
-              <div className="relative z-10 flex h-full max-w-[82%] sm:max-w-[70%] flex-col justify-between">
+              <div className="relative z-10 flex h-full max-w-[80%] flex-col justify-between sm:max-w-[70%]">
                 <div>
-                  {b.bannerType && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-[0.18em] text-white/95 backdrop-blur-md border border-white/20 shadow-sm">
-                      <Sparkles size={10} className="text-amber-300" />
+                  {b.bannerType && (hasTextContent || !imageOnly) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[8px] sm:px-2.5 sm:text-[9px] font-black uppercase tracking-[0.18em] text-white/95 backdrop-blur-md border border-white/20 shadow-sm">
+                      <Sparkles size={9} className="text-amber-300" />
                       {b.bannerType}
                     </span>
                   )}
 
-                  <h2 className="mt-2 line-clamp-2 text-xl sm:text-2xl font-black leading-tight tracking-tight drop-shadow-md">
-                    {b.title}
-                  </h2>
+                  {b.title?.trim() && (
+                    <h2 className="mt-1.5 line-clamp-2 text-lg sm:mt-2 sm:text-2xl font-black leading-tight tracking-tight drop-shadow-md">
+                      {b.title}
+                    </h2>
+                  )}
 
                   {(b.description || b.subtitle) && (
-                    <p className="mt-1 line-clamp-2 text-xs font-medium leading-relaxed text-white/90 drop-shadow">
+                    <p className="mt-0.5 line-clamp-2 text-[10px] font-medium leading-snug sm:mt-1 sm:text-xs sm:leading-relaxed text-white/90 drop-shadow">
                       {b.description || b.subtitle}
                     </p>
                   )}
@@ -149,9 +221,9 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
 
                 {b.ctaText && (
                   <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-black text-slate-950 shadow-md transition-all group-hover/card:bg-orange-50 group-hover/card:shadow-orange-500/20 group-hover/card:scale-[1.03]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[10px] sm:px-4 sm:py-2 sm:text-xs font-black text-slate-950 shadow-md transition-all group-hover/card:bg-orange-50 group-hover/card:shadow-orange-500/20 group-hover/card:scale-[1.03]">
                       {b.ctaText}
-                      <ArrowRight size={13} className="transition-transform group-hover/card:translate-x-1" />
+                      <ArrowRight size={12} className="transition-transform group-hover/card:translate-x-1" />
                     </span>
                   </div>
                 )}
@@ -186,7 +258,7 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
 
       {/* Pagination Dot Indicators */}
       {banners.length > 1 && (
-        <div className="mt-2.5 flex justify-center items-center gap-1.5">
+        <div className="mt-1.5 flex items-center justify-center gap-1.5 sm:mt-2.5">
           {banners.map((b, index) => (
             <button
               key={b._id}

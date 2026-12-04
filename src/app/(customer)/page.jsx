@@ -3,21 +3,65 @@
 import SplashScreen from "@/app/components/SplashScreen";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+
+const MINIMUM_SPLASH_MS = process.env.NEXT_PUBLIC_MOBILE_BUILD === "true" ? 0 : 300;
+const LOGOUT_SPLASH_MS = 1200;
+
+function readPendingPaymentPath() {
+  if (typeof window === "undefined" || process.env.NEXT_PUBLIC_MOBILE_BUILD !== "true") {
+    return null;
+  }
+  try {
+    const rawPending = window.localStorage.getItem("melachow.mobile.pending-payment");
+    if (!rawPending) return null;
+    const parsed = JSON.parse(rawPending);
+    if (
+      parsed?.path &&
+      typeof parsed.path === "string" &&
+      parsed.path.startsWith("/") &&
+      Date.now() - Number(parsed.createdAt || 0) < 24 * 60 * 60 * 1000
+    ) {
+      return parsed.path;
+    }
+  } catch {
+    // Ignore malformed localStorage entries
+  }
+  return null;
+}
 
 export default function RootPage() {
   const router = useRouter();
-  const { user, hasCheckedSession, isLoading } = useUserStorage();
+  const { user, hasCheckedSession, hasCachedSession, isLoading, isFetching, error, refetchProfile } = useUserStorage();
+  const splashStartedAt = useRef(Date.now());
+  const pendingPaymentPath = readPendingPaymentPath();
 
   useEffect(() => {
-    // 1. Wait for session check to complete
-    if (!hasCheckedSession || isLoading) return;
+    const elapsed = Date.now() - splashStartedAt.current;
+    const remainingDelay = Math.max(0, MINIMUM_SPLASH_MS - elapsed);
+    if (sessionStorage.getItem("melachow_logout_transition") === "1") {
+      const logoutDelay = Math.max(0, LOGOUT_SPLASH_MS - elapsed);
+      const timer = setTimeout(() => {
+        sessionStorage.removeItem("melachow_logout_transition");
+        window.location.replace("/auth/signin/");
+      }, logoutDelay);
+      return () => clearTimeout(timer);
+    }
 
-    // 2. Short delay to ensure splash screen is seen (Premium feel)
+    if (pendingPaymentPath) {
+      router.replace(pendingPaymentPath);
+      return undefined;
+    }
+
+    // 1. Returning users with a saved token + cached profile navigate immediately
+    // while ProfileContext revalidates (and redirects on 401) in the background.
+    const canFastBoot = hasCachedSession && Boolean(user);
+    if (!canFastBoot && (!hasCheckedSession || isLoading || isFetching || error)) return;
+
     const timer = setTimeout(() => {
       if (!user) {
-        // Unauthenticated -> Go to Login
-        router.push("/auth/signin");
+        // Allow guests straight onto Home to browse nearby restaurants & foods
+        router.replace("/home");
         return;
       }
 
@@ -29,7 +73,7 @@ export default function RootPage() {
         if (adminUrl) {
           window.location.href = `${adminUrl.replace(/\/$/, "")}/admin/dashboard`;
         } else {
-          router.push("/home");
+          router.replace("/home");
         }
       } else if (role === "vendor") {
         window.location.href = "https://vendor.melachow.com/vendors/dashboard";
@@ -37,12 +81,25 @@ export default function RootPage() {
         window.location.href = "https://rider.melachow.com/rider/dashboard";
       } else {
         // Default to customer home
-        router.push("/home");
+        router.replace("/home");
       }
-    }, 2800); 
+    }, remainingDelay);
 
     return () => clearTimeout(timer);
-  }, [user, hasCheckedSession, isLoading, router]);
+  }, [user, hasCheckedSession, hasCachedSession, isLoading, isFetching, error, router]);
 
-  return <SplashScreen user={user} />;
+  if (pendingPaymentPath) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+          <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+            Verifying your payment...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <SplashScreen startupError={hasCheckedSession && !isFetching && Boolean(error)} onRetry={() => refetchProfile()} />;
 }

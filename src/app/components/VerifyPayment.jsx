@@ -2,7 +2,12 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { verifyPaymentV2 } from "../lib/orderService";
+import { goApi } from "../../lib/api/go";
+import { useCart } from "../context/CartContext";
+import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics/posthog";
+import { extractCoarseDeliveryArea, toNumericAmount } from "../lib/analytics/events";
 import toast from "react-hot-toast";
 import Header2 from "./App_Header/Header2";
 import { motion } from "framer-motion";
@@ -12,55 +17,135 @@ export default function VerifyPayment() {
   const searchParams = useSearchParams();
   const [status, setStatus] = useState("verifying");
   const [order, setOrder] = useState(null);
+  const [goService, setGoService] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [retryMessage, setRetryMessage] = useState("");
   const [retryCount, setRetryCount] = useState(0);
-  const [isOnline, setIsOnline] = useState(typeof window !== "undefined" ? window.navigator.onLine : true);
   const retryTimeoutRef = useRef(null);
   const didVerify = useRef(false);
   const verifyPaymentRef = useRef(null);
+  const retryCountRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { clearCart } = useCart();
+  const clearCartRef = useRef(clearCart);
 
-  const reference = searchParams.get("reference");
+  useEffect(() => {
+    clearCartRef.current = clearCart;
+  }, [clearCart]);
+
+  const reference = searchParams.get("reference") || searchParams.get("trxref");
   const formatMoney = (value) => `₦${Number(value || 0).toLocaleString()}`;
   const promoWaivedDelivery =
     Number(order?.deliveryFee || 0) === 0 &&
     Number(order?.freeDeliveryPromo?.originalDeliveryFee || order?.vendorDeliveryPromo?.originalDeliveryFee || 0) > 0;
 
-  const scheduleRetry = useCallback((delay = 10000) => {
+  const scheduleRetry = useCallback((delay = 5000) => {
     if (retryTimeoutRef.current) {
       clearTimeout(retryTimeoutRef.current);
     }
 
     retryTimeoutRef.current = setTimeout(() => {
-      if (navigator.onLine) {
-        verifyPaymentRef.current?.();
-      } else {
-        scheduleRetry(10000);
-      }
+      retryTimeoutRef.current = null;
+      if (typeof navigator === "undefined" || navigator.onLine) verifyPaymentRef.current?.();
     }, delay);
   }, []);
 
   const verifyPayment = useCallback(async () => {
+    if (!reference || inFlightRef.current) return;
+    inFlightRef.current = true;
+    if (retryTimeoutRef.current) {
+      clearTimeout(retryTimeoutRef.current);
+      retryTimeoutRef.current = null;
+    }
+
     try {
       setErrorMessage("");
       setRetryMessage("");
       setStatus("verifying");
 
+      let goResult;
+      try { goResult = await goApi.verifyUnifiedPayment(reference); }
+      catch (goError) {
+        if (![401, 403].includes(Number(goError.response?.status))) throw goError;
+        goResult = { isGo: false };
+      }
+      if (goResult.isGo) {
+        setGoService(String(goResult.service || "SHOP").toLowerCase());
+        setOrder({ ...goResult.order, orderId: goResult.order?.id, total: Number(goResult.order?.totalPaid || goResult.order?.quotedTotal || 0) / 100, paymentStatus: goResult.order?.paymentStatus });
+        setStatus("success");
+        queryClient.invalidateQueries({ queryKey: ["userWallet"] });
+        return;
+      }
       const res = await verifyPaymentV2(reference);
       console.log("V2 Payment Verification Response:", res);
+
+      const paymentStatus = String(res.order?.paymentStatus || res.payment?.status || "").toLowerCase();
+      const explicitlyPending = res.paymentPending || res.success === false || ["pending", "processing", "ongoing", "unpaid"].includes(paymentStatus);
+      if (explicitlyPending) {
+        throw Object.assign(new Error(res.message || "Paystack is still confirming this payment."), {
+          paymentPending: true,
+          status: 202,
+          paystack: res.paystack || null,
+        });
+      }
 
       if (!res.order) {
         const msg = "Payment verified but order was not created.";
         setStatus("failed");
+        trackEvent(
+          ANALYTICS_EVENTS.CHECKOUT_PAYMENT_FAILED,
+          {
+            payment_reference: reference,
+            failure_stage: "verification",
+            failure_reason_category: "order_missing_after_verify",
+          },
+          { dedupeKey: `checkout_verify_missing_order:${reference}`, dedupeWindowMs: 5000 }
+        );
         setErrorMessage(msg);
         toast.error(msg);
         return;
       }
 
+      if (paymentStatus && !["paid", "success", "fulfilled"].includes(paymentStatus)) {
+        throw Object.assign(new Error("We’re still waiting for Paystack to confirm this payment."), { paymentPending: true, status: 202 });
+      }
+
       setOrder(res.order);
       setStatus("success");
+      queryClient.invalidateQueries({ queryKey: ["userWallet"] });
+      clearCartRef.current?.({ reason: "order_completed" });
+      const verifiedWalletAmt = Number(res.order?.walletAmount || 0);
+      const verifiedPaystackAmt = Number(res.order?.paystackAmount || 0);
+      const verifiedMethod =
+        verifiedWalletAmt > 0 && verifiedPaystackAmt > 0
+          ? "wallet_paystack_split"
+          : verifiedWalletAmt > 0
+            ? "wallet"
+            : "paystack";
+      trackEvent(
+        ANALYTICS_EVENTS.CHECKOUT_COMPLETED,
+        {
+          order_id: res.order?.orderId || res.order?._id,
+          payment_reference: reference,
+          payment_method: verifiedMethod,
+          cart_subtotal: toNumericAmount(res.order?.subtotal),
+          delivery_fee: toNumericAmount(res.order?.deliveryFee),
+          service_fee: toNumericAmount(res.order?.serviceFee),
+          total_amount: toNumericAmount(res.order?.total),
+          wallet_amount: toNumericAmount(verifiedWalletAmt),
+          paystack_amount: toNumericAmount(verifiedPaystackAmt),
+          use_wallet: verifiedWalletAmt > 0,
+          is_split_payment: verifiedWalletAmt > 0 && verifiedPaystackAmt > 0,
+          ...extractCoarseDeliveryArea(res.order?.deliveryAddress),
+        },
+        { dedupeKey: `checkout_completed:${reference}`, dedupeWindowMs: 60000 }
+      );
+      retryCountRef.current = 0;
+      setRetryCount(0);
+      window.__melachowPaymentVerified?.(reference);
       setRetryMessage("");
       toast.success(res.message || "Payment verified successfully!");
 
@@ -72,28 +157,69 @@ export default function VerifyPayment() {
         retryTimeoutRef.current = null;
       }
     } catch (error) {
-      const isNetworkError = !navigator.onLine || !error.response;
-      const msg = !navigator.onLine
-        ? "You are offline. We'll retry payment verification automatically when you're back online."
-        : error.response?.status >= 500
-        ? "Unable to verify payment right now. Retrying in 10 seconds..."
-        : error.code === "PAYMENT_FAILED"
-        ? error.message
-        : error.message || "Something went wrong while verifying your payment.";
+      const online = typeof navigator === "undefined" || navigator.onLine;
+      const statusCode = error.status || error.response?.status;
+      const paystackStatus = String(error.paystack?.status || "").toLowerCase();
+      const paymentStillSettling = error.paymentPending || ["pending", "processing", "ongoing"].includes(paystackStatus);
+      const transient = !online || !statusCode || [408, 425, 429].includes(statusCode) || statusCode >= 500;
+      // Older API deployments return a generic 400 for a Paystack transaction
+      // that has not settled yet. Give that ambiguous response a short grace window.
+      const legacyUnconfirmed = error.code === "PAYMENT_FAILED" && !paystackStatus && retryCountRef.current < 3;
+      const canRetry = paymentStillSettling || transient || legacyUnconfirmed;
+      const maxRetries = paymentStillSettling || transient ? 12 : 3;
 
-      if (isNetworkError || error.response?.status >= 500) {
+      if (canRetry && retryCountRef.current < maxRetries) {
+        const nextCount = retryCountRef.current + 1;
+        retryCountRef.current = nextCount;
+        setRetryCount(nextCount);
+        const retryDelays = [1500, 2500, 3500, 5000, 8000, 10000, 12000, 15000, 15000, 20000, 20000, 30000];
+        const delay = retryDelays[Math.min(nextCount - 1, retryDelays.length - 1)];
+
+        // Keep the calm "Verifying Payment" state during the first 3 silent checks
+        // (~7.5s) while Paystack finishes settling after browser return.
+        if (online && nextCount <= 3) {
+          setStatus("verifying");
+          setRetryMessage("Confirming your payment with Paystack...");
+          scheduleRetry(delay);
+          return;
+        }
+
         setStatus("retrying");
-        setRetryMessage(msg);
-        setRetryCount((prev) => prev + 1);
-        scheduleRetry(10000);
+        setRetryMessage(!online
+          ? "You’re offline. Verification will resume when your connection returns."
+          : paymentStillSettling || legacyUnconfirmed
+          ? "Paystack is still confirming your transaction. We’ll check again shortly."
+          : "Verification is taking a little longer than usual. We’ll retry automatically.");
+        if (online) scheduleRetry(delay);
         return;
       }
 
       setStatus("failed");
+      trackEvent(
+        ANALYTICS_EVENTS.CHECKOUT_PAYMENT_FAILED,
+        {
+          payment_reference: reference,
+          failure_stage: "verification",
+          failure_reason_category: !online ? "offline" : error.code || "verification_failed",
+          retry_count: retryCountRef.current,
+        },
+        { dedupeKey: `checkout_verify_failed:${reference}:${retryCountRef.current}`, dedupeWindowMs: 5000 }
+      );
+      const msg = !online
+        ? "You’re offline. Reconnect and retry verification."
+        : error.message || "Something went wrong while verifying your payment.";
       setErrorMessage(msg);
       toast.error(msg);
+    } finally {
+      inFlightRef.current = false;
     }
-  }, [reference, scheduleRetry]);
+  }, [queryClient, reference, scheduleRetry]);
+
+  const retryNow = () => {
+    retryCountRef.current = 0;
+    setRetryCount(0);
+    verifyPaymentRef.current?.();
+  };
 
   useEffect(() => {
     verifyPaymentRef.current = verifyPayment;
@@ -102,17 +228,24 @@ export default function VerifyPayment() {
   useEffect(() => {
     if (!reference || didVerify.current) return;
     didVerify.current = true;
-    verifyPayment();
+    // On mobile APK, give the Android WebView network stack and Paystack
+    // callback a brief 700ms settle window before firing the first verify call.
+    const initialDelay = process.env.NEXT_PUBLIC_MOBILE_BUILD === "true" ? 700 : 0;
+    if (initialDelay > 0) {
+      scheduleRetry(initialDelay);
+    } else {
+      verifyPayment();
+    }
 
     const handleOnline = () => {
-      setIsOnline(true);
       setRetryMessage("Connection restored. Retrying payment verification now...");
       setStatus("retrying");
-      scheduleRetry(0);
+      retryCountRef.current = 0;
+      setRetryCount(0);
+      scheduleRetry(250);
     };
 
     const handleOffline = () => {
-      setIsOnline(false);
       setRetryMessage("You are offline. We will retry automatically when your device reconnects.");
       setStatus("retrying");
     };
@@ -145,30 +278,40 @@ export default function VerifyPayment() {
             initial="hidden"
             animate="visible"
             variants={containerVariants}
-            className="bg-white dark:bg-zinc-900 rounded-3xl p-8 max-w-sm w-full text-center shadow-xl border border-slate-100 dark:border-zinc-800"
+            className="bg-white dark:bg-zinc-900 rounded-2xl p-5 max-w-xs w-full text-center shadow-lg border border-slate-100 dark:border-zinc-800"
           >
             <div className="flex justify-center mb-6">
-              <div className="relative">
-                <div className="w-20 h-20 border-4 border-orange-100 dark:border-orange-500/10 rounded-full"></div>
-                <div className="w-20 h-20 border-4 border-orange-500 rounded-full border-t-transparent animate-spin absolute top-0 left-0"></div>
-                <Loader2 className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-orange-500" size={24} />
+              <div className="relative w-14 h-14 flex items-center justify-center">
+                <div className="w-14 h-14 border-[3px] border-orange-100 dark:border-orange-500/15 rounded-full" />
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ repeat: Infinity, duration: 0.95, ease: "linear" }}
+                  className="w-14 h-14 border-[3px] border-orange-500 rounded-full border-t-transparent border-l-transparent absolute inset-0"
+                />
+                <motion.span
+                  animate={{ rotate: -360 }}
+                  transition={{ repeat: Infinity, duration: 1.6, ease: "linear" }}
+                  className="absolute inset-0 flex items-center justify-center"
+                >
+                  <Loader2 className="text-orange-500" size={20} />
+                </motion.span>
               </div>
             </div>
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-zinc-100 mb-2 font-display italic uppercase tracking-tight">
-              {status === "retrying" ? "Retrying Verification" : "Verifying Payment"}
+            <h2 className="text-lg font-bold text-slate-900 dark:text-zinc-100 mb-1 font-display tracking-tight">
+              {status === "retrying" ? "Still Confirming Payment" : "Verifying Payment"}
             </h2>
-            <p className="text-slate-500 dark:text-zinc-400 font-medium">
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
               {retryMessage || "Please wait while we confirm your secure transaction..."}
             </p>
-            {retryCount > 0 && (
+            {status === "retrying" && retryCount > 0 && (
               <p className="text-xs text-slate-400 dark:text-zinc-500 mt-2">
-                Retry attempt #{retryCount} scheduled every 10 seconds until verification succeeds.
+                Check {retryCount} · automatic retry enabled
               </p>
             )}
             {status === "retrying" && (
               <button
-                onClick={() => verifyPaymentRef.current?.()}
-                className="mt-4 px-6 py-3 rounded-xl bg-slate-900 dark:bg-zinc-100 dark:text-zinc-900 text-white font-bold hover:bg-slate-800 transition-colors"
+                onClick={retryNow}
+                className="mt-3 px-5 py-2.5 rounded-lg bg-slate-900 dark:bg-zinc-100 dark:text-zinc-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors"
               >
                 Retry now
               </button>
@@ -189,15 +332,15 @@ export default function VerifyPayment() {
             initial="hidden"
             animate="visible"
             variants={containerVariants}
-            className="bg-white dark:bg-zinc-900 rounded-3xl p-8 max-w-md w-full text-center shadow-xl border border-red-50 dark:border-red-500/10"
+            className="bg-white dark:bg-zinc-900 rounded-2xl p-5 max-w-sm w-full text-center shadow-lg border border-red-50 dark:border-red-500/10"
           >
             <div className="flex justify-center mb-6">
-              <div className="w-20 h-20 bg-red-50 dark:bg-red-500/10 text-red-500 rounded-full flex items-center justify-center shadow-inner">
-                <XCircle size={40} />
+              <div className="w-12 h-12 bg-red-50 dark:bg-red-500/10 text-red-500 rounded-full flex items-center justify-center shadow-inner">
+                <XCircle size={25} />
               </div>
             </div>
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-zinc-100 mb-2 font-display italic uppercase tracking-tight">Payment Failed</h2>
-            <div className="bg-red-50 dark:bg-red-500/5 p-4 rounded-xl mb-6">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2 tracking-tight">Payment verification needs attention</h2>
+            <div className="bg-red-50 dark:bg-red-500/5 p-3 rounded-lg mb-4">
               <p className="text-red-700 dark:text-red-400 font-medium text-sm">
                 {errorMessage || "We couldn't verify your payment. Please try again."}
               </p>
@@ -205,14 +348,14 @@ export default function VerifyPayment() {
 
             <div className="flex flex-col gap-3">
               <button
-                onClick={() => window.location.reload()}
-                className="w-full py-3.5 rounded-xl bg-slate-900 dark:bg-zinc-100 dark:text-zinc-900 text-white font-bold hover:bg-slate-800 transition-colors flex items-center justify-center gap-2"
+                onClick={retryNow}
+                className="w-full py-3 rounded-lg bg-slate-900 dark:bg-zinc-100 dark:text-zinc-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors flex items-center justify-center gap-2"
               >
                 <RefreshCw size={18} /> Retry Verification
               </button>
               <button
                 onClick={() => router.push("/checkout")}
-                className="w-full py-3.5 rounded-xl bg-slate-100 dark:bg-zinc-800 dark:text-zinc-300 text-slate-700 font-bold hover:bg-slate-200 transition-colors"
+                className="w-full py-3 rounded-lg bg-slate-100 dark:bg-zinc-800 dark:text-zinc-300 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition-colors"
               >
                 Return to Checkout
               </button>
@@ -225,63 +368,73 @@ export default function VerifyPayment() {
 
   // 3. Success State
   if (status === "success" && order) {
+    if (goService) return (
+      <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-4 text-center">
+        <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-8 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-green-500 text-white"><Check size={30} strokeWidth={3}/></div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-zinc-100">MelaChow Go payment confirmed</h1>
+          <p className="mt-2 text-sm text-slate-500">{order.orderReference} · ₦{Number(order.total).toLocaleString()}</p>
+          <button onClick={() => router.replace(`/go/orders/${order.id}?type=${goService}`)} className="mt-6 w-full rounded-xl bg-orange-600 px-4 py-3 font-semibold text-white">View Go order</button>
+        </div>
+      </div>
+    );
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col pb-20 transition-colors duration-300">
+      <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col pb-12 transition-colors duration-300">
         <Header2 />
         <div className="flex-1 flex flex-col items-center justify-center p-4">
           <motion.div
             initial="hidden"
             animate="visible"
             variants={containerVariants}
-            className="w-full max-w-lg"
+            className="w-full max-w-md"
           >
             {/* Celebration Header */}
-            <div className="text-center mb-8">
+            <div className="text-center mb-4">
               <motion.div
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 transition={{ type: "spring", delay: 0.2 }}
-                className="w-24 h-24 bg-green-500 text-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg shadow-green-500/20"
+                className="w-14 h-14 bg-green-500 text-white rounded-full flex items-center justify-center mx-auto mb-2 shadow-md shadow-green-500/20"
               >
-                <Check size={48} strokeWidth={3} />
+                <Check size={30} strokeWidth={3} />
               </motion.div>
-              <h1 className="text-3xl font-black text-slate-900 dark:text-zinc-100 mb-2 font-display italic uppercase tracking-tighter">Order Confirmed!</h1>
-              <p className="text-slate-500 dark:text-zinc-400 font-medium">Thank you for your purchase.</p>
+              <h1 className="text-xl font-bold text-slate-900 dark:text-zinc-100 mb-1 tracking-tight">Order confirmed</h1>
+              <p className="text-sm text-slate-500 dark:text-zinc-400">Thank you for your purchase.</p>
             </div>
 
             {/* Receipt Card */}
-            <div className="bg-white dark:bg-zinc-900 rounded-3xl shadow-xl overflow-hidden border border-slate-100 dark:border-zinc-800 mb-8 relative">
+            <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-lg overflow-hidden border border-slate-100 dark:border-zinc-800 mb-4 relative">
               {/* Receipt Top Pattern */}
-              <div className="h-2 bg-gradient-to-r from-orange-400 to-orange-600" />
+              <div className="h-1.5 bg-gradient-to-r from-orange-400 to-orange-600" />
 
-              <div className="p-6 md:p-8">
+              <div className="p-4">
                 {/* Header Info */}
-                <div className="flex justify-between items-start mb-6 pb-6 border-b border-slate-100 dark:border-zinc-800">
+                <div className="flex justify-between items-start mb-3 pb-3 border-b border-slate-100 dark:border-zinc-800">
                   <div>
                     <p className="text-xs font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-widest mb-1">Order ID</p>
-                    <p className="font-mono text-lg font-bold text-slate-900 dark:text-zinc-200">#{order.orderId}</p>
+                    <p className="font-mono text-sm font-bold text-slate-900 dark:text-zinc-200">#{order.orderId}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-xs font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-widest mb-1">Status</p>
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-400 text-xs font-bold rounded-full border border-green-100 dark:border-green-500/20">
                       <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                      {order.paymentStatus === 'success' ? 'Paid' : order.paymentStatus}
+                      {["success", "paid", "fulfilled"].includes(String(order.paymentStatus).toLowerCase()) ? 'Paid' : order.paymentStatus}
                     </span>
                   </div>
                 </div>
 
                 {/* Amount */}
-                <div className="text-center py-4 bg-slate-50 dark:bg-zinc-800/50 rounded-2xl mb-6 border border-slate-100 dark:border-zinc-800">
-                  <p className="text-sm font-medium text-slate-500 dark:text-zinc-400 mb-1">Total Amount Paid</p>
-                  <p className="text-3xl font-black text-slate-900 dark:text-zinc-100">{formatMoney(order.total)}</p>
+                <div className="text-center py-2.5 bg-slate-50 dark:bg-zinc-800/50 rounded-xl mb-4 border border-slate-100 dark:border-zinc-800">
+                  <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 mb-0.5">Total amount paid</p>
+                  <p className="text-xl font-bold text-slate-900 dark:text-zinc-100">{formatMoney(order.total)}</p>
                 </div>
 
                 {/* Details List */}
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {/* Delivery Info */}
-                  <div className="flex gap-4">
-                    <div className="w-10 h-10 rounded-full bg-orange-50 dark:bg-orange-500/10 flex items-center justify-center shrink-0 text-orange-500">
-                      <MapPin size={20} />
+                  <div className="flex gap-3">
+                    <div className="w-8 h-8 rounded-full bg-orange-50 dark:bg-orange-500/10 flex items-center justify-center shrink-0 text-orange-500">
+                      <MapPin size={16} />
                     </div>
                     <div>
                       <p className="font-bold text-slate-900 dark:text-zinc-200 text-sm">Delivery Address</p>
@@ -296,9 +449,9 @@ export default function VerifyPayment() {
                   </div>
 
                   {/* Payment Info */}
-                  <div className="flex gap-4">
-                    <div className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-500/10 flex items-center justify-center shrink-0 text-blue-500">
-                      <Receipt size={20} />
+                  <div className="flex gap-3">
+                    <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-500/10 flex items-center justify-center shrink-0 text-blue-500">
+                      <Receipt size={16} />
                     </div>
                     <div className="flex-1">
                       <p className="font-bold text-slate-900 dark:text-zinc-200 text-sm">Payment Details</p>
@@ -312,14 +465,14 @@ export default function VerifyPayment() {
                           {Number(order.deliveryFee || 0) === 0 ? (promoWaivedDelivery ? "Free (promo)" : "Free") : formatMoney(order.deliveryFee)}
                         </span>
                       </div>
-                      
+
                       {/* Promo Rejection Note */}
                       {Number(order.deliveryFee || 0) > 0 && order.freeDeliveryPromo?.reason && (
                         <div className="mt-1 p-2 bg-amber-50 dark:bg-amber-500/5 rounded-lg border border-amber-100 dark:border-amber-500/10">
                           <p className="text-[10px] text-amber-700 dark:text-amber-400 font-medium">
                             <span className="font-bold uppercase mr-1">Note:</span>
-                            {order.freeDeliveryPromo.reason === 'ip_threshold_exceeded' 
-                              ? "Free delivery promo limit reached for this network/device." 
+                            {order.freeDeliveryPromo.reason === 'ip_threshold_exceeded'
+                              ? "Free delivery promo limit reached for this network/device."
                               : order.freeDeliveryPromo.reason === 'not_first_order'
                               ? "This promo is only for your first order."
                               : "Delivery promo could not be applied."}
@@ -343,29 +496,43 @@ export default function VerifyPayment() {
                         <span className="font-bold text-slate-900 dark:text-zinc-200">Total Paid</span>
                         <span className="font-bold text-slate-900 dark:text-zinc-100">{formatMoney(order.total)}</span>
                       </div>
+                      {Number(order.walletAmount || 0) > 0 && (
+                        <div className="mt-2 pt-2 border-t border-dashed border-slate-100 dark:border-zinc-800 space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-orange-600 dark:text-orange-400 font-medium">Paid via Wallet</span>
+                            <span className="font-semibold text-orange-600 dark:text-orange-400">{formatMoney(order.walletAmount)}</span>
+                          </div>
+                          {Number(order.paystackAmount || 0) > 0 && (
+                            <div className="flex justify-between text-xs">
+                              <span className="text-slate-500 dark:text-zinc-400 font-medium">Paid via Paystack</span>
+                              <span className="font-semibold text-slate-900 dark:text-zinc-200">{formatMoney(order.paystackAmount)}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="bg-slate-50 dark:bg-zinc-800/50 p-6 flex flex-col sm:flex-row gap-3">
+              <div className="bg-slate-50 dark:bg-zinc-800/50 p-3 flex flex-col sm:flex-row gap-2">
                 <button
                   onClick={() => router.push(`/track-orders/${order.orderId}`)}
-                  className="flex-1 py-3.5 px-6 rounded-xl bg-orange-500 text-white font-bold hover:bg-orange-600 transition-all shadow-lg shadow-orange-500/20 active:scale-[0.98] flex items-center justify-center gap-2"
+                  className="flex-1 py-3 px-4 rounded-lg bg-orange-500 text-white text-sm font-semibold hover:bg-orange-600 transition-all shadow-md shadow-orange-500/20 active:scale-[0.98] flex items-center justify-center gap-2"
                 >
                   Track Order <ArrowRight size={18} />
                 </button>
                 <button
-                  onClick={() => router.push("/")}
+                  onClick={() => router.replace("/home")}
                   className="flex-1 py-3.5 px-6 rounded-xl bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 font-bold hover:bg-slate-50 dark:hover:bg-zinc-700 transition-all active:scale-[0.98] flex items-center justify-center gap-2"
                 >
-                  <Home size={18} /> Continue Shopping
+                  <Home size={16} /> Continue Shopping
                 </button>
               </div>
             </div>
 
-            <p className="text-center text-xs text-slate-400 dark:text-zinc-500">
+            <p className="text-center text-[11px] text-slate-400 dark:text-zinc-500">
               A confirmation email has been sent to your registered email address.
             </p>
           </motion.div>

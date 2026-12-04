@@ -8,7 +8,7 @@
  * - Skip waiting on update (controlled by update manager)
  */
 
-const CACHE_VERSION = 'melachow-v1.3.0';
+const CACHE_VERSION = 'melachow-v1.4.0';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
@@ -29,7 +29,9 @@ const OFFLINE_PAGES = [
 // API endpoints (use network-first)
 const API_ROUTES = [
     '/api/',
+    '/v1/',
     'https://melachow-api.onrender.com/api/',
+    'https://melachow-api.onrender.com/v1/',
 ];
 
 // Static asset patterns (cache-first)
@@ -86,7 +88,7 @@ self.addEventListener('fetch', (event) => {
 
     // Strategy 1: Network-first for API requests (fresh data priority)
     if (isAPIRequest(url)) {
-        event.respondWith(networkFirstStrategy(request, DYNAMIC_CACHE));
+        // Strictly network-only: never cache authenticated or private API responses
         return;
     }
 
@@ -124,7 +126,7 @@ self.addEventListener('message', (event) => {
 
 // Helper: Check if request is an API call
 function isAPIRequest(url) {
-    return API_ROUTES.some(route => url.href.includes(route));
+    return API_ROUTES.some(route => url.pathname.startsWith(route) || url.href.includes(route));
 }
 
 // Helper: Check if request is for an image

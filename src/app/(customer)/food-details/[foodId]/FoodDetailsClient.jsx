@@ -1,6 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { ANALYTICS_EVENTS, trackEvent } from "@/app/lib/analytics/posthog";
+import { toNumericAmount } from "@/app/lib/analytics/events";
+import { getFoodDiscoveryContext, getRestaurantDiscoveryContext } from "@/app/lib/analytics/discoveryAttribution";
+import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
@@ -26,8 +30,10 @@ import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
 
 import { useCart } from "@/app/context/CartContext";
+import { useProfile } from "@/app/context/ProfileContext";
+import { shareCustomerContent } from "@/app/lib/shareCustomerContent";
 import { isVendorOpen as isVendorOpenFn } from "@/app/lib/utils";
-import { getPublicFoodDetail } from "@/app/lib/menuApi";
+import { getPublicFoodDetail, getVendorDeliveryQuote } from "@/app/lib/menuApi";
 import { getVendorOpenAndCloseStatus } from "@/app/lib/vendor-time/OpenOrClose";
 import FoodCustomizationModal from "@/app/components/Cart/FoodCustomizationModal";
 import { useFoodModalStore } from "@/app/store/foodModalStore";
@@ -41,6 +47,12 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
   const params = useParams();
   const foodId = propFoodId || params.foodId;
   const { addToCart, cart } = useCart();
+  const { userProfile } = useProfile();
+  const deliveryAddress = useMemo(
+    () => userProfile?.addresses?.find((address) => address.isDefault) || userProfile?.addresses?.[0],
+    [userProfile]
+  );
+  const addressId = deliveryAddress?._id || deliveryAddress?.id || null;
   useEffect(() => {
     if (!isModal || !onClose) return;
     let closed = false;
@@ -57,13 +69,24 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
     };
   }, [isModal, onClose]);
 
-  const isFoodComplete = (f) => f && f.portions !== undefined && (f.choiceGroups !== undefined || f.choice_groups !== undefined);
+  const isFoodComplete = (f) => {
+    if (!f) return false;
+    if (f._detailsComplete === true) return true;
+    if (f._detailsComplete === false) return false;
+    return Array.isArray(f.portions) && (Array.isArray(f.choiceGroups) || Array.isArray(f.choice_groups));
+  };
 
   // Ensure portions and choiceGroups are always arrays regardless of API shape
   const normalizeFood = (f) => {
     if (!f) return f;
     return {
       ...f,
+      _detailsComplete: isFoodComplete(f),
+      price_naira: f.price_naira ?? (
+        Array.isArray(f.portions)
+          ? undefined
+          : f.portions?.default_price_naira ?? f.portions?.min_price_naira
+      ) ?? f.price,
       portions: Array.isArray(f.portions) ? f.portions : [],
       choiceGroups: Array.isArray(f.choiceGroups)
         ? f.choiceGroups
@@ -76,7 +99,8 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
   // Data State
   const initialFood = initialData?.food || (initialData?.success ? null : initialData);
   const [food, setFood] = useState(initialFood && Object.keys(initialFood).length > 0 ? normalizeFood(initialFood) : null);
-  const [isLoading, setIsLoading] = useState(isModal ? true : !isFoodComplete(food));
+  const [isLoading, setIsLoading] = useState(!food);
+  const [isFoodDetailsReady, setIsFoodDetailsReady] = useState(isFoodComplete(initialFood));
   const [isError, setIsError] = useState(false);
 
   // console.log('[FoodDetailsClient] initialData:', initialData);
@@ -99,6 +123,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
   // Swipeable Tabs State
   const [activeTab, setActiveTab] = useState("details"); // "details" | "reviews"
   const [swiperInstance, setSwiperInstance] = useState(null);
+  const [justAdded, setJustAdded] = useState(false);
 
   // Reviews State
   const [reviewsData, setReviewsData] = useState(null);
@@ -122,36 +147,87 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
     const vendor = getFoodVendor(item);
     return vendor?._id || vendor?.id || item?.vendorId || item?.vendor_id || item?.restaurantId || item?.restaurant_id || "";
   };
-
+  const deliveryVendorId = getFoodVendorId(food);
+  const { data: deliveryQuote, isPending: isDeliveryFeePending } = useQuery({
+    queryKey: ["vendor-delivery-quote", deliveryVendorId, addressId],
+    queryFn: () => getVendorDeliveryQuote(deliveryVendorId, addressId),
+    enabled: Boolean(deliveryVendorId && addressId),
+    staleTime: 60 * 1000,
+    retry: 1,
+  });
+  const rawFallbackDeliveryFee = getFoodVendor(food)?.deliveryFee ?? food?.deliveryFee;
+  const fallbackDeliveryFee = Number(rawFallbackDeliveryFee ?? 0);
+  const deliveryFeeLoading = Boolean(addressId && deliveryVendorId && isDeliveryFeePending);
+  const resolvedDeliveryFee = deliveryFeeLoading
+    ? null
+    : getFoodVendor(food)?.hasActiveDeliveryPromo
+      ? 0
+      : deliveryQuote?.deliveryFee ?? (rawFallbackDeliveryFee == null ? null : fallbackDeliveryFee);
   const handleShare = async () => {
     const foodName = food?.name || "Check out this dish";
     const storeName = getFoodVendor(food)?.storeName || "MelaChow";
-    const shareUrl = typeof window !== "undefined"
-      ? `${window.location.origin}/food-details/${foodId || food?._id}`
-      : "";
-    const shareData = {
-      title: `${foodName} - ${storeName}`,
-      text: `Order ${foodName} from ${storeName} on MelaChow!`,
-      url: shareUrl,
-    };
-
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (err) {
-        if (err?.name !== "AbortError") {
-          console.error("Share failed:", err);
-        }
-      }
-    } else if (typeof navigator !== "undefined" && navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-        toast.success("Food link copied to clipboard!");
-      } catch (err) {
-        toast.error("Failed to copy link.");
-      }
+    try {
+      const result = await shareCustomerContent({
+        title: `${foodName} - ${storeName}`,
+        text: `Order ${foodName} from ${storeName} on MelaChow!`,
+        path: `/food-details/${foodId || food?._id}`,
+        dialogTitle: "Share food",
+      });
+      if (result === "copied") toast.success("Food link copied");
+    } catch (error) {
+      console.error("Food share failed:", error);
+      toast.error("Could not open sharing. Please try again.");
     }
   };
+
+  // Track food_item_viewed once per opened food item
+  const viewedFoodRef = useRef(null);
+  useEffect(() => {
+    const resolvedFoodId = food?._id || food?.id || foodId;
+    if (!food || !resolvedFoodId) return;
+    const idStr = String(resolvedFoodId);
+    if (viewedFoodRef.current === idStr) return;
+    viewedFoodRef.current = idStr;
+
+    const vendorObj = getFoodVendor(food);
+    const restaurantId = getFoodVendorId(food) || undefined;
+    const foodCtx = getFoodDiscoveryContext(idStr) || {};
+    const restCtx = getRestaurantDiscoveryContext(restaurantId) || {};
+    const firstPortionPrice = Array.isArray(food.portions) && food.portions.length > 0
+      ? (food.portions[0]?.price_naira ?? (food.portions[0]?.price != null ? food.portions[0].price / 100 : undefined))
+      : undefined;
+    const itemPrice = toNumericAmount(food.price_naira ?? firstPortionPrice ?? food.price);
+    const category =
+      food.platform_category?.parent?.name ||
+      food.platform_category?.name ||
+      (Array.isArray(food.categories) ? food.categories[0] : food.category) ||
+      foodCtx.category_name ||
+      undefined;
+    const restaurantCategory =
+      Array.isArray(vendorObj?.cuisineTypes) && vendorObj.cuisineTypes.length > 0
+        ? vendorObj.cuisineTypes[0]
+        : undefined;
+
+    trackEvent(
+      ANALYTICS_EVENTS.FOOD_ITEM_VIEWED,
+      {
+        food_item_id: idStr,
+        food_item_name: food.name,
+        food_item_category: category,
+        item_type: "food",
+        restaurant_id: restaurantId,
+        restaurant_category: restaurantCategory,
+        item_price: itemPrice,
+        item_availability: food.is_available !== false && food.is_in_stock !== false,
+        discovery_source: foodCtx.discovery_source || restCtx.discovery_source || "direct",
+        position: foodCtx.position,
+        is_recommended: Boolean(foodCtx.is_recommended),
+        is_featured: Boolean(foodCtx.is_featured || food.is_featured),
+        is_popular: Boolean(foodCtx.is_popular || food.is_popular),
+      },
+      { dedupeKey: `food_item_viewed:${idStr}`, dedupeWindowMs: 1500 }
+    );
+  }, [food, foodId]);
 
   // Reset base customizer when food fetches
   useEffect(() => {
@@ -176,21 +252,30 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
   // Fetch Food (only if initialData is missing)
   useEffect(() => {
     const fetchFood = async () => {
-      // Only skip if we already have the full food object (portions AND choiceGroups check)
-      if (!isModal && isFoodComplete(food)) return;
+      // Menu cards can provide preview data. Render it immediately and fetch
+      // full customization data only when portions or choice groups are absent.
+      if (isFoodComplete(food)) {
+        setIsFoodDetailsReady(true);
+        setIsLoading(false);
+        return;
+      }
 
       try {
-        if (!isFoodComplete(food)) setIsLoading(true);
+        setIsFoodDetailsReady(false);
+        if (!food) setIsLoading(true);
         const res = await getPublicFoodDetail(foodId);
         let foodData = res?.food;
 
         if (foodData) {
+          // This endpoint is the complete item response; empty option arrays are valid.
+          foodData._detailsComplete = true;
           const fallbackVendor = getFoodVendor(food);
           if (!foodData.vendor && fallbackVendor) foodData.vendor = fallbackVendor;
           foodData = normalizeFood(foodData);
         }
 
         setFood(foodData);
+        setIsFoodDetailsReady(isFoodComplete(foodData));
         setIsError(false);
       } catch (err) {
         console.error("Failed to fetch food:", err);
@@ -255,14 +340,24 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
   };
 
   const handleAddToCart = (payload) => {
-    addToCart(payload);
+    if (!isFoodDetailsReady) {
+      toast.error("Loading food options. Please wait a moment.");
+      return;
+    }
+    if (deliveryFeeLoading) {
+      toast.error("Calculating the delivery fee. Please wait a moment.");
+      return;
+    }
+    addToCart({ ...payload, deliveryFee: resolvedDeliveryFee ?? fallbackDeliveryFee });
     resetSelections();
   };
 
   // Base Item Customizer Logic
   const foodPortions = Array.isArray(food?.portions) ? food.portions : [];
   const effectivePortion = selectedPortion || foodPortions.find((portion) => portion.is_default) || foodPortions[0] || null;
-  const basePriceNaira = (effectivePortion?.price_naira || 0) * portionQuantity;
+  const basePriceNaira = Number(
+    effectivePortion?.price_naira ?? food?.price_naira ?? food?.price ?? 0
+  ) * portionQuantity;
 
   const addonsPrice = Object.values(selections).reduce((acc, sel) => {
     if (Array.isArray(sel)) {
@@ -373,6 +468,14 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
   };
 
   const handleAddToCartBaseItem = () => {
+    if (!isFoodDetailsReady) {
+      toast.error("Loading food options. Please wait a moment.");
+      return;
+    }
+    if (deliveryFeeLoading) {
+      toast.error("Calculating the delivery fee. Please wait a moment.");
+      return;
+    }
     if (foodPortions.length > 0 && !effectivePortion) {
       toast.error("Please select a size");
       return;
@@ -449,13 +552,20 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
         price_modifier_naira: opt.price_modifier_naira || 0,
         quantity: opt.quantity,
       })),
-      deliveryFee: vendor?.deliveryFee || food.deliveryFee || 0,
+      deliveryFee: resolvedDeliveryFee ?? fallbackDeliveryFee,
       dietary_type: food.dietary_type,
       item_type: food.item_type,
     };
 
     addToCart(payload);
     resetSelections();
+    setJustAdded(true);
+    window.setTimeout(() => {
+      setJustAdded(false);
+      if (isModal && onClose) {
+        onClose();
+      }
+    }, 320);
   };
 
   const checkAvailability = () => {
@@ -472,7 +582,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
     return { available: true };
   };
 
-  if (!isClient) return <div className="min-h-screen bg-white"></div>;
+  if (!isClient) return <FoodDetailsSkeleton />;
 
   const totalItems = cart.length;
 
@@ -502,7 +612,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
             className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-500/10 hover:text-orange-600 dark:text-zinc-400 transition-all active:scale-90"
             aria-label="Go back"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4" />
           </button>
 
           <div
@@ -522,7 +632,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
             title="Share this dish"
             aria-label="Share dish"
           >
-            <Share2 className="w-5 h-5" />
+            <Share2 className="w-4 h-4" />
           </button>
 
           <button
@@ -532,7 +642,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
             }}
           >
             <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }} className="relative bg-zinc-900 dark:bg-zinc-100 p-2 rounded-xl">
-              <BiCartAdd className="text-white dark:text-zinc-900" size={22} />
+              <BiCartAdd className="text-white dark:text-zinc-900" size={18} />
               {totalItems > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 bg-orange-500 ring-4 ring-white dark:ring-zinc-900 text-white text-[9px] w-5 h-5 rounded-full flex items-center justify-center font-medium">
                   {totalItems}
@@ -581,21 +691,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
                 </div>
               </div> */}
 
-              <Swiper
-                onSwiper={setSwiperInstance}
-                onSlideChange={(swiper) => {
-                  setActiveTab(swiper.activeIndex === 0 ? 'details' : 'reviews');
-                }}
-                speed={400}
-                simulateTouch={true}
-                touchRatio={1}
-                autoHeight={true}
-                observer={true}
-                observeParents={true}
-                className="w-full relative z-10"
-              >
-                {/* SLIDE 1: DETAILS */}
-                <SwiperSlide>
+              <div className="w-full relative z-10">
                   <div className="space-y-4 pb-14" style={{ paddingBottom: "max(3.8rem, calc(3.2rem + env(safe-area-inset-bottom)))" }}>
                     {/* Main Info Card */}
                     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="px-1 pt-2">
@@ -698,22 +794,21 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
                             </div>
 
                             {/* Delivery */}
-                            <div className={`flex items-center gap-2 p-1.5 rounded-lg border backdrop-blur-sm ${!food?.deliveryFee || food?.deliveryFee === 0
+                            <div className={`flex items-center gap-2 p-1.5 rounded-lg border backdrop-blur-sm ${resolvedDeliveryFee === 0
                                 ? "bg-green-50/80 dark:bg-green-500/10 border-green-100/80 dark:border-green-500/20"
                                 : "bg-zinc-50/80 dark:bg-zinc-800/80 border-zinc-100/80 dark:border-zinc-700/80"
                               }`}>
-                              <div className={`p-1 bg-white dark:bg-zinc-900 rounded-md ring-1 ${!food?.deliveryFee || food?.deliveryFee === 0
+                              <div className={`p-1 bg-white dark:bg-zinc-900 rounded-md ring-1 ${resolvedDeliveryFee === 0
                                   ? "text-green-500 ring-green-100 dark:ring-green-500/20"
                                   : "text-orange-500 ring-zinc-100 dark:ring-zinc-800"
                                 }`}><Truck size={14} /></div>
                               <div>
                                 <p className="text-[8px] font-medium text-zinc-400 dark:text-zinc-500 capitalize tracking-widest mb-0.5">Delivery</p>
-                                <p className={`text-sm font-medium leading-none ${!food?.deliveryFee || food?.deliveryFee === 0
+                                <p className={`text-sm font-medium leading-none ${resolvedDeliveryFee === 0
                                     ? "text-green-500"
                                     : "text-zinc-900 dark:text-white"
                                   }`}>
-                                  {!food?.deliveryFee || food?.deliveryFee === 0 ? "Free" : `₦${food.deliveryFee.toLocaleString()}`}
-                                </p>
+                                  {!isFoodDetailsReady || deliveryFeeLoading ? <span className="block h-3 w-16 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" /> : resolvedDeliveryFee == null ? "At checkout" : resolvedDeliveryFee === 0 ? "Free" : "\u20A6" + Number(resolvedDeliveryFee).toLocaleString()}</p>
                               </div>
                             </div>
                           </div>
@@ -778,8 +873,19 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
                         </div>
                       )}
 
+                       {!isFoodDetailsReady && !isError && (
+                         <div className="space-y-3 px-1 pb-3" aria-label="Loading food options">
+                           {[0, 1].map((row) => (
+                             <div key={row} className="animate-pulse rounded-xl border border-zinc-100 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                               <div className="mb-3 h-3 w-28 rounded bg-zinc-200 dark:bg-zinc-700" />
+                               <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800" />
+                             </div>
+                           ))}
+                         </div>
+                       )}
+
                        {/* Portions Selector */}
-                       {foodPortions.length > 0 && (
+                       {isFoodDetailsReady && foodPortions.length > 0 && (
                          <div className="bg-white dark:bg-zinc-900 rounded-[12px] p-3 border border-zinc-100 dark:border-zinc-800 mb-3">
                            <div className="flex items-center gap-1.5 mb-2">
                              <div className="w-1 h-4 bg-orange-500 rounded-full" />
@@ -853,7 +959,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
                       )}
 
                        {/* Choice Groups */}
-                       {(food.choiceGroups?.length > 0 || food.choice_groups?.length > 0) && (
+                       {isFoodDetailsReady && (food.choiceGroups?.length > 0 || food.choice_groups?.length > 0) && (
                          <div className="space-y-2.5 mb-2 relative z-10">
                            {(food.choiceGroups || food.choice_groups).map((group, gIdx) => (
                              <div key={group._id} className="bg-white dark:bg-zinc-900 rounded-[12px] p-3 border border-zinc-100 dark:border-zinc-800 flex flex-col">
@@ -936,138 +1042,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
 
                     </div>
                   </div>
-                </SwiperSlide>
-
-                {/* SLIDE 2: REVIEWS */}
-                <SwiperSlide>
-                  <div className="max-w-2xl mx-auto px-4 py-8 space-y-6 pb-24">
-                    {reviewsLoading ? (
-                      <div className="flex flex-col items-center justify-center py-20 gap-4">
-                        <Loader2 size={32} className="animate-spin text-zinc-500" />
-                        <p className="text-[11px] font-medium capitalize tracking-widest text-slate-400">Loading Reviews...</p>
-                      </div>
-                    ) : reviewsData ? (
-                      <>
-                        {/* Overall Stats */}
-                        <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 border border-zinc-100 dark:border-zinc-800">
-                          <div className="flex flex-col sm:flex-row items-center gap-6">
-                            <div className="text-center shrink-0">
-                              <p className="text-6xl font-medium text-zinc-900 dark:text-white leading-none">
-                                {reviewsData.food.averageRating || '—'}
-                              </p>
-                              <div className="flex justify-center gap-0.5 mt-2">
-                                {[1, 2, 3, 4, 5].map(s => (
-                                  <Star key={s} size={14}
-                                    className={s <= Math.round(reviewsData.food.averageRating) ? 'fill-orange-500 text-orange-500' : 'text-zinc-200 dark:text-zinc-700'}
-                                  />
-                                ))}
-                              </div>
-                              <p className="text-[10px] font-medium text-zinc-400 capitalize tracking-widest mt-1">
-                                {reviewsData.food.totalReviews} review{reviewsData.food.totalReviews !== 1 ? 's' : ''}
-                              </p>
-                            </div>
-
-                            <div className="flex-1 w-full space-y-2">
-                              {[5, 4, 3, 2, 1].map(star => {
-                                const pct = reviewsData.ratingPercentages?.[star] || 0;
-                                const count = reviewsData.ratingDistribution?.[star] || 0;
-                                return (
-                                  <button
-                                    key={star}
-                                    onClick={() => handleRatingFilter(star)}
-                                    className={`w-full flex items-center gap-3 group transition-opacity ${ratingFilter && ratingFilter !== star ? 'opacity-40' : 'opacity-100'
-                                      }`}
-                                  >
-                                    <span className="text-xs font-semibold text-zinc-500 w-4 shrink-0">{star}</span>
-                                    <Star size={10} className="fill-orange-400 text-orange-400 shrink-0" />
-                                    <div className="flex-1 h-2 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
-                                      <div
-                                        className="h-full bg-orange-500 rounded-full transition-all duration-500"
-                                        style={{ width: `${pct}%` }}
-                                      />
-                                    </div>
-                                    <span className="text-[9px] font-medium text-zinc-400 w-6 text-right shrink-0">{count}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Review Cards List */}
-                        {reviewsData.reviews.length === 0 ? (
-                          <div className="text-center py-20 bg-white dark:bg-zinc-900 rounded-[40px] border border-dashed border-zinc-200 dark:border-zinc-800 overflow-hidden relative group">
-                            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-orange-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                            <div className="w-24 h-24 bg-zinc-50 dark:bg-zinc-800/50 rounded-[2rem] flex items-center justify-center mx-auto mb-6 transform rotate-3 group-hover:rotate-6 transition-transform">
-                              <MessageSquare size={40} className="text-zinc-300 dark:text-zinc-600" strokeWidth={1.5} />
-                            </div>
-                            <h3 className="text-xl font-medium italic capitalize tracking-tight text-zinc-900 dark:text-white mb-2">No feedback yet</h3>
-                            <p className="text-zinc-500 dark:text-zinc-400 text-sm max-w-[200px] mx-auto font-medium leading-relaxed capitalize tracking-widest opacity-80">
-                              Be the first to share your thoughts on this dish!
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="space-y-4">
-                            {reviewsData.reviews.map((review, idx) => {
-                              const user = review.userId;
-                              const initials = user ? `${user.firstname?.[0] || ''}${user.lastname?.[0] || ''}`.toUpperCase() : '?';
-                              const date = new Date(review.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-                              return (
-                                <div key={review._id || idx} className="bg-white dark:bg-zinc-900 rounded-[28px] p-4 border border-zinc-100 dark:border-zinc-800 space-y-3">
-                                  <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-2xl overflow-hidden bg-orange-500 flex items-center justify-center text-white font-medium text-sm shrink-0 shadow-orange-500/20">
-                                      {user?.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : initials}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                      <p className="text-[13px] font-medium text-zinc-900 dark:text-white truncate">
-                                        {user ? `${user.firstname} ${user.lastname}` : 'Anonymous'}
-                                      </p>
-                                      <p className="text-[10px] font-medium text-zinc-400 capitalize tracking-widest">{date}</p>
-                                    </div>
-                                    <div className="flex items-center gap-0.5 shrink-0">
-                                      {[1, 2, 3, 4, 5].map(s => (
-                                        <Star key={s} size={12}
-                                          className={s <= review.rating ? 'fill-orange-500 text-orange-500' : 'text-zinc-200 dark:text-zinc-700'}
-                                        />
-                                      ))}
-                                    </div>
-                                  </div>
-                                  <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed italic">
-                                    "{review.comment}"
-                                  </p>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {/* Pagination */}
-                        {reviewsData.pagination?.totalPages > 1 && (
-                          <div className="flex items-center justify-between pt-4">
-                            <button
-                              onClick={() => handleReviewsPage(reviewsPage - 1)}
-                              disabled={!reviewsData.pagination.hasPrev}
-                              className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[11px] font-medium capitalize tracking-widest text-zinc-600 disabled:opacity-30"
-                            >
-                              <ChevronLeft size={14} /> Prev
-                            </button>
-                            <span className="text-[10px] font-medium text-zinc-400 capitalize tracking-widest">
-                              Page {reviewsPage} of {reviewsData.pagination.totalPages}
-                            </span>
-                            <button
-                              onClick={() => handleReviewsPage(reviewsPage + 1)}
-                              disabled={!reviewsData.pagination.hasNext}
-                              className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[11px] font-medium capitalize tracking-widest text-zinc-600 disabled:opacity-30"
-                            >
-                              Next <ChevronRightIcon size={14} />
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    ) : null}
-                  </div>
-                </SwiperSlide>
-              </Swiper>
+              </div>
             </>
           ) : null}
         </div>
@@ -1078,6 +1053,12 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
           <div className="fixed inset-x-0 bottom-0 p-2.5 bg-white/95 dark:bg-zinc-950/90 backdrop-blur-xl border-t border-zinc-100/50 dark:border-zinc-800/80 z-[10001] shadow-[0_-12px_30px_rgba(15,23,42,0.08)]" style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}>
             <div className="max-w-2xl mx-auto flex items-center gap-3">
 
+              {!isFoodDetailsReady ? (
+                <div className="flex w-full gap-3 animate-pulse" aria-label="Loading add to cart options">
+                  <div className="h-[46px] w-24 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-[46px] flex-1 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+                </div>
+              ) : <>
               {/* Quantity Control Container */}
               <div className="flex items-center gap-1 bg-zinc-100/80 dark:bg-zinc-900/80 rounded p-0.5 px-1 h-[46px] border border-zinc-200/50 dark:border-zinc-800/50 shadow-inner group transition-colors">
                 <button
@@ -1110,19 +1091,20 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
 
               <button
                 onClick={handleAddToCartBaseItem}
-                disabled={!itemAvailability.available}
-                className="flex-1 h-[46px] py-1 bg-zinc-900 dark:bg-zinc-100 hover:bg-medium dark:hover:bg-white disabled:bg-zinc-100 dark:disabled:bg-zinc-800 disabled:text-zinc-400 text-white dark:text-zinc-900 rounded font-medium text-[12px] capitalize tracking-[0.05em] italic flex items-center justify-between px-3.5 transition-all active:scale-[0.98] group border border-zinc-800/50 dark:border-zinc-200/50 overflow-hidden"
+                disabled={justAdded || !itemAvailability.available || deliveryFeeLoading || !isFoodDetailsReady}
+                className={`flex-1 h-[46px] py-1 rounded font-medium text-[12px] capitalize tracking-[0.05em] italic flex items-center justify-between px-3.5 transition-all active:scale-[0.98] group border overflow-hidden ${
+                  justAdded
+                    ? "bg-emerald-600 text-white border-emerald-500"
+                    : "bg-zinc-900 dark:bg-zinc-100 hover:bg-medium dark:hover:bg-white disabled:bg-zinc-100 dark:disabled:bg-zinc-800 disabled:text-zinc-400 text-white dark:text-zinc-900 border-zinc-800/50 dark:border-zinc-200/50"
+                }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  {/* <div className="p-1.5 rounded-xl bg-orange-500 text-white shadow-orange-500/20 group-hover:rotate-12 transition-transform shrink-0">
-                          <ShoppingCart size={18} />
-                       </div> */}
-                  <span className={`truncate ${itemAvailability.available ? "text-white dark:text-zinc-900 group-hover:text-orange-500" : "text-zinc-400"}`}>
-                    {itemAvailability.available ? "Add To Cart" : "Sold Out"}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={`truncate ${justAdded ? "text-white font-bold not-italic" : itemAvailability.available && !deliveryFeeLoading ? "text-white dark:text-zinc-900 group-hover:text-orange-500" : "text-zinc-500 dark:text-zinc-400"}`}>
+                    {justAdded ? "Added to Cart ✓" : !itemAvailability.available ? "Sold Out" : !isFoodDetailsReady ? "Loading options" : deliveryFeeLoading ? "Checking delivery" : "Add To Cart"}
                   </span>
                 </div>
 
-                {itemAvailability.available && (
+                {itemAvailability.available && !justAdded && (
                   <div className="flex items-center gap-3 shrink-0 ml-2">
                     <div className="w-[1.5px] h-5 bg-white/20 dark:bg-zinc-950/20 rounded-full" />
                     <span className="text-orange-500 tabular-nums font-medium text-base">
@@ -1131,6 +1113,7 @@ export default function FoodDetails({ initialData, foodId: propFoodId, isModal, 
                   </div>
                 )}
               </button>
+              </>}
             </div>
           </div>
         )}

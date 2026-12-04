@@ -124,7 +124,7 @@ export default function NotificationsPage() {
                     <div>
                         <h1 className="text-2xl font-black text-gray-900 dark:text-white">Notifications</h1>
                         {unreadCount > 0 && (
-                            <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">
+                            <p className="text-sm text-orange-600 dark:text-orange-400 font-semibold mt-1">
                                 {unreadCount} unread notification{unreadCount > 1 ? 's' : ''}
                             </p>
                         )}
@@ -183,8 +183,8 @@ export default function NotificationsPage() {
                     </div>
                 ) : filteredNotifications.length === 0 ? (
                     <div className="text-center py-16">
-                        <div className="w-16 h-16 bg-gray-100 dark:bg-zinc-800 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <Bell className="text-gray-400 dark:text-zinc-500" size={32} />
+                        <div className="w-16 h-16 bg-orange-50 dark:bg-orange-500/10 rounded-full flex items-center justify-center mx-auto mb-4 border border-orange-100 dark:border-orange-500/20">
+                            <Bell className="text-orange-500" size={32} />
                         </div>
                         <p className="text-gray-500 dark:text-zinc-400 font-medium">No notifications yet</p>
                         <p className="text-xs text-gray-400 dark:text-zinc-500 mt-1">
@@ -203,7 +203,7 @@ export default function NotificationsPage() {
                                 onClick={() => handleNotificationClick(notification)}
                                 className={`rounded-2xl p-4 border cursor-pointer transition-all hover:shadow-md group ${notification.read
                                     ? 'bg-zinc-50 dark:bg-zinc-950 border-gray-100 dark:border-zinc-800'
-                                    : 'bg-white dark:bg-zinc-900 border-orange-200 dark:border-orange-500/30'
+                                    : 'bg-orange-50/35 dark:bg-orange-500/5 border-orange-200 border-l-4 border-l-orange-500 dark:border-orange-500/30 dark:border-l-orange-500'
                                     }`}
                             >
                                 <div className="flex gap-3">

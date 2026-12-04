@@ -6,6 +6,7 @@ import { ProfileProvider } from "@/app/context/ProfileContext";
 import { CartProvider } from "@/app/context/CartContext";
 import CustomerBootstrapper from "./components/CustomerBootstrapper";
 import ConditionalBottomNav from "@/app/components/conditional_bottom_nav/ConditionalBottomNav";
+import FloatingCartBar from "@/app/components/Cart/FloatingCartBar";
 import PWAUpdateManager from "@/app/components/PWA/PWAUpdateManager";
 import PWAInstallPrompt from "@/app/components/PWA/PWAInstallPrompt";
 import PushNotificationPrompt from "@/app/components/notifications/PushNotificationPrompt";
@@ -15,6 +16,9 @@ import { TokenManager } from "@/app/lib/auth-token";
 import GlobalFoodModal from "@/app/components/modals/GlobalFoodModal";
 import GlobalComboModal from "@/app/components/modals/GlobalComboModal";
 import NavigationFeedback from "@/app/components/NavigationFeedback";
+import { CallProvider } from "@/app/context/CallContext";
+import CallOverlay from "@/app/components/call/CallOverlay";
+import PostHogProvider from "@/app/providers/PostHogProvider";
 
 export default function CustomerLayout({ children }) {
     const pathname = usePathname();
@@ -32,55 +36,48 @@ export default function CustomerLayout({ children }) {
     // ✅ Only check route after mount to prevent hydration mismatch
     const isAuthRoute = isMounted && pathname?.startsWith("/auth/");
 
-    // ✅ Show loading state during SSR to prevent hydration mismatch
-    // CRITICAL SEO FIX: We MUST render the children and Footer so Googlebot
-    // actually receives the HTML. We only delay purely client-side features.
-    if (!isMounted) {
-        return (
-            <ProfileProvider>
-                <CartProvider>
+    // Keep the wrapper tree consistent across SSR and client hydration so
+    // RootPage / SplashScreen is never unmounted and remounted on mount.
+    return (
+        <ProfileProvider>
+            <PostHogProvider>
+            <CartProvider>
+                <CallProvider>
                     {isAuthRoute ? (
+                        // Auth routes: no bootstrapper, no bottom nav
                         <>
                             {children}
+                            {isMounted && (
+                                <>
+                                    <PWAUpdateManager />
+                                    <PWAInstallPrompt />
+                                    <PushNotificationPrompt />
+                                    <RealtimeNotificationListener />
+                                </>
+                            )}
                         </>
                     ) : (
-                        <div className="bg-zinc-50 dark:bg-zinc-950 min-h-screen">
+                        // Protected routes: full bootstrapper
+                        <CustomerBootstrapper>
                             {children}
-                        </div>
+                            {isMounted && (
+                                <>
+                                    <FloatingCartBar />
+                                    <ConditionalBottomNav />
+                                    <PWAUpdateManager />
+                                    <PWAInstallPrompt />
+                                    <PushNotificationPrompt />
+                                    <RealtimeNotificationListener />
+                                </>
+                            )}
+                        </CustomerBootstrapper>
                     )}
                     <GlobalFoodModal />
                     <GlobalComboModal />
-                </CartProvider>
-            </ProfileProvider>
-        );
-    }
-
-    return (
-        <ProfileProvider>
-            <CartProvider>
-                {isAuthRoute ? (
-                    // Auth routes: no bootstrapper, no bottom nav
-                    <>
-                        {children}
-                        <PWAUpdateManager />
-                        <PWAInstallPrompt />
-                        <PushNotificationPrompt />
-                        <RealtimeNotificationListener />
-                    </>
-                ) : (
-                    // Protected routes: full bootstrapper
-                    <CustomerBootstrapper>
-                        {children}
-                        <ConditionalBottomNav />
-                        <PWAUpdateManager />
-                        <PWAInstallPrompt />
-                        <PushNotificationPrompt />
-                        <RealtimeNotificationListener />
-                    </CustomerBootstrapper>
-                )}
-                <GlobalFoodModal />
-                <GlobalComboModal />
+                    <CallOverlay />
+                </CallProvider>
             </CartProvider>
+            </PostHogProvider>
         </ProfileProvider>
     );
 }

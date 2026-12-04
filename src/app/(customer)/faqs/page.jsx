@@ -71,6 +71,21 @@ const FAQ_DATA = [
     answer: "Open Support or Get Help and include your order ID plus the missing item details. The support team can review the order and help with the right resolution."
   },
   {
+    category: "orders",
+    question: "What does it mean when a restaurant says 'Busy' with a prep time?",
+    answer: "Restaurants can enable Busy Mode during peak rush hours to add extra preparation buffer time (for example, 'Open now · Busy (~40 min prep)'). You can still place your order normally, and the updated estimate helps set accurate delivery expectations before you pay."
+  },
+  {
+    category: "orders",
+    question: "Why can't I order from a restaurant that says 'Incoming orders paused' or 'Temporarily closed'?",
+    answer: "Restaurants can briefly pause incoming orders while their kitchen catches up or set a temporary closure for restocking or maintenance. Checkout is blocked during that window so you don't pay for an order the kitchen cannot fulfill. The restaurant status shows when orders will automatically resume or reopen."
+  },
+  {
+    category: "orders",
+    question: "How do restaurant opening and closing hours work?",
+    answer: "Restaurants automatically open and close on MelaChow based on their configured operating hours (Africa/Lagos time). Outside operating hours, checkout is paused and the restaurant page shows the next scheduled opening time. In rare cases, MelaChow administrators may also apply a temporary status override."
+  },
+  {
     category: "payment",
     question: "What payment methods do you accept?",
     answer: "Checkout supports card or transfer payment through Paystack. If your MelaChow wallet balance can cover the full order total, you can also pay with wallet."
@@ -114,6 +129,26 @@ const FAQ_DATA = [
     category: "promos",
     question: "Can I use a coupon code?",
     answer: "Yes. Enter your coupon code in the Promo Code section at checkout and apply it before completing payment. The order total updates after a valid code is verified."
+  },
+  {
+    category: "promos",
+    question: "How does the MelaChow Invite & Earn referral program work?",
+    answer: "Open Profile > Invite & Earn to get your unique referral code and shareable link. When a new friend signs up with your code and completes their first paid eligible order (minimum ₦2,500 food subtotal, excluding delivery and service fees), you earn MelaChow Reward Credits (₦100 by default). Mere signups without a delivered eligible order do not trigger rewards."
+  },
+  {
+    category: "promos",
+    question: "When do I receive my referral reward credit?",
+    answer: "Your reward credit is issued automatically as soon as the rider marks your friend's first qualifying order as Delivered. Suspicious or duplicate-account referrals may be held briefly for review before crediting."
+  },
+  {
+    category: "promos",
+    question: "How can I spend my MelaChow Reward Credits at checkout?",
+    answer: "Toggle 'Use MelaChow Reward Credits' at checkout to apply your available balance directly to your food subtotal. Reward Credits are non-withdrawable, apply to food subtotal only (they do not cover delivery or service fees), are used earliest-expiring first, and are restored automatically if a pending order is cancelled or fails payment."
+  },
+  {
+    category: "promos",
+    question: "Do referral invitations or reward credits expire?",
+    answer: "Yes. By default, an invited friend must place their first qualifying order within 2 days of signing up, and earned MelaChow Reward Credits are valid for 2 days from the date they are issued. Your Invite & Earn page shows the exact countdown for any active credits."
   },
   {
     category: "delivery",

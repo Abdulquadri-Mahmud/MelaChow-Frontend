@@ -3,14 +3,17 @@
 import React, { useEffect, useState } from "react";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import { usePathname, useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import SplashScreen from "@/app/components/SplashScreen";
 import CustomerLogoutHandler from "./CustomerLogoutHandler";
 
-// Routes that should be accessible to guests (no auth required)
-// NOTE: /home is intentionally NOT here — it requires authentication.
-// Unauthenticated users (expired token) must be redirected to /auth/signin.
+// Routes accessible to guests (no login required — sign-in is requested at checkout or account-only actions)
 const GUEST_ALLOWED_ROUTES = [
     "/",
+    "/home",
+    "/orders",
+    "/cart",
+    "/support",
+    "/profile",
     "/all-restaurants",
     "/all-foods",
     "/search",
@@ -18,6 +21,8 @@ const GUEST_ALLOWED_ROUTES = [
     "/trending-restaurants",
     "/faqs",
     "/get-help",
+    "/verify-payment",
+    "/profile/wallet/verify",
 ];
 
 export default function CustomerBootstrapper({ children }) {
@@ -25,17 +30,35 @@ export default function CustomerBootstrapper({ children }) {
     const router = useRouter();
 
     // Monitor User Auth State ONLY
-    const { user, hasCheckedSession } = useUserStorage();
+    const { user, hasCheckedSession, hasCachedSession, error, refetchProfile } = useUserStorage();
 
     // Check if current route is guest-allowed or public resource
-    const isGuestAllowedRoute = GUEST_ALLOWED_ROUTES.some(route => pathname === route);
+    const normalizedPath = (pathname || "").replace(/\/+$/, "") || "/";
+    const isGuestAllowedRoute = GUEST_ALLOWED_ROUTES.some(route => normalizedPath === route);
+    const isPaymentVerifyRoute =
+        normalizedPath.startsWith("/verify-payment") ||
+        normalizedPath.startsWith("/profile/wallet/verify");
     const isRestaurantRoute = pathname?.startsWith("/restaurants/");
     const isFoodDetailsRoute = pathname?.startsWith("/food-details/");
+    const isComboDetailsRoute = pathname?.startsWith("/combo-details/");
 
     // Determine if user is authenticated
     const isAuthenticated = !!user;
 
     const [isRedirecting, setIsRedirecting] = useState(false);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+    useEffect(() => {
+        if (isAuthenticated && typeof window !== "undefined") {
+            sessionStorage.removeItem("melachow_logout_transition");
+        }
+    }, [isAuthenticated]);
+
+    useEffect(() => {
+        const showLogoutState = () => setIsLoggingOut(true);
+        window.addEventListener("customer:logout-start", showLogoutState);
+        return () => window.removeEventListener("customer:logout-start", showLogoutState);
+    }, []);
 
     // ✅ Debug logging
     useEffect(() => {
@@ -51,22 +74,36 @@ export default function CustomerBootstrapper({ children }) {
 
     useEffect(() => {
         // Only process after auth is resolved
-        if (!hasCheckedSession) return;
+        if (!hasCheckedSession || error) return;
 
         // Check if this is a protected route
-        const isProtectedRoute = !isGuestAllowedRoute && !isRestaurantRoute && !isFoodDetailsRoute;
+        const isProtectedRoute = !isGuestAllowedRoute && !isPaymentVerifyRoute && !isRestaurantRoute && !isFoodDetailsRoute && !isComboDetailsRoute;
 
         // Only redirect if route is protected AND user is not authenticated
         if (isProtectedRoute && !isAuthenticated && !isRedirecting) {
+            if (sessionStorage.getItem("melachow_logout_transition") === "1") return;
+            try {
+                if (pathname && pathname.startsWith("/") && !pathname.startsWith("/auth/")) {
+                    sessionStorage.setItem("melachow_post_login_redirect", pathname);
+                }
+            } catch {
+                // ignore storage errors
+            }
             console.log('[CustomerBootstrapper] Redirecting unauthenticated user from protected route:', pathname);
             setIsRedirecting(true);
-            router.replace("/auth/signin");
+            if (process.env.NEXT_PUBLIC_MOBILE_BUILD === "true") {
+                window.location.replace("/auth/signin/");
+            } else {
+                router.replace("/auth/signin");
+            }
         }
     }, [
         hasCheckedSession,
+        error,
         isAuthenticated,
         pathname,
         isGuestAllowedRoute,
+        isPaymentVerifyRoute,
         isRestaurantRoute,
         isFoodDetailsRoute,
         router,
@@ -78,23 +115,54 @@ export default function CustomerBootstrapper({ children }) {
         setIsRedirecting(false);
     }, [pathname]);
 
-    // Only render nothing if it's a strictly protected route and we haven't checked session yet,
-    // to prevent exposing private layouts momentarily. For public SEO routes, always render children.
-    if (!hasCheckedSession) {
-        const isProtectedRoute = !isGuestAllowedRoute && !isRestaurantRoute && !isFoodDetailsRoute;
-        if (isProtectedRoute) {
-            return null;
-        }
+    // Automatically retry profile validation when connection returns
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const handleReconnect = () => {
+            if (error || !hasCheckedSession) {
+                refetchProfile?.();
+            }
+        };
+        const handleVisibility = () => {
+            if (document.visibilityState === "visible") handleReconnect();
+        };
+        window.addEventListener("online", handleReconnect);
+        document.addEventListener("visibilitychange", handleVisibility);
+        return () => {
+            window.removeEventListener("online", handleReconnect);
+            document.removeEventListener("visibilitychange", handleVisibility);
+        };
+    }, [error, hasCheckedSession, refetchProfile]);
+
+    // Never replace an active page with SplashScreen on slow/bad network.
+    // Let the current page render its own skeletons while profile/data queries
+    // retry and auto-recover once connectivity returns.
+    const isProtectedRoute = !isGuestAllowedRoute && !isPaymentVerifyRoute && !isRestaurantRoute && !isFoodDetailsRoute;
+    const isLogoutTransition =
+        isLoggingOut ||
+        (typeof window !== "undefined" && sessionStorage.getItem("melachow_logout_transition") === "1");
+    if (isLogoutTransition) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-white dark:bg-zinc-950">
+                <div className="flex flex-col items-center gap-3">
+                    <div className="h-7 w-7 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                    <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Signing out...</p>
+                </div>
+            </div>
+        );
+    }
+    if (isProtectedRoute && isRedirecting) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-white dark:bg-zinc-950">
+                <div className="h-7 w-7 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+            </div>
+        );
     }
 
     return (
-        <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.3 }}
-        >
+        <div>
             {children}
             <CustomerLogoutHandler />
-        </motion.div>
+        </div>
     );
 }

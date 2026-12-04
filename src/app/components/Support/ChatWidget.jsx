@@ -12,7 +12,7 @@ import { refreshCustomerAccessToken } from "@/app/lib/customerApi";
 const CUSTOMER_GREETING = {
   role: "assistant",
   content:
-    "Hi! I'm Chow, MelaChow's support assistant. Ask me anything about ordering, payments, delivery, or your account.",
+    "Hi! I'm Chow, MelaChow's support assistant. Ask me anything about ordering, restaurant availability & busy times, payments, delivery, or your account.",
 };
 
 export default function ChatWidget() {
@@ -100,12 +100,22 @@ export default function ChatWidget() {
       } else if (res.status === 429) {
         setMessages((prev) => [
           ...prev,
-          { role: "assistant", content: data.error, isError: true, is429: true },
+          {
+            role: "assistant",
+            content: data?.message || data?.error || "Too many support requests right now. Please wait a moment and try again.",
+            isError: true,
+            is429: true,
+          },
         ]);
       } else if (res.status === 502 || res.status === 503) {
         setMessages((prev) => [
           ...prev,
-          { role: "assistant", content: data.error, isError: true, is502: true },
+          {
+            role: "assistant",
+            content: data?.message || data?.error || "Support assistant is temporarily unavailable. Please try again shortly.",
+            isError: true,
+            is502: true,
+          },
         ]);
       } else {
         const message =

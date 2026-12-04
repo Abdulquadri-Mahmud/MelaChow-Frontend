@@ -53,6 +53,7 @@ export function useNotificationManager(options = {}) {
         if (action === 'unsubscribe') return `${base}/unsubscribe`;
         if (action === 'mark-read') return `${base}/${id}/read`;
         if (action === 'mark-all-read') return `${base}/read-all`;
+        if (action === 'delete') return `${base}/${id}`;
         if (action === 'clear-all') return `${base}/clear-all`;
         return base;
     };

@@ -3,6 +3,8 @@ import { useProfile } from "../context/ProfileContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { TokenManager } from "../lib/auth-token";
 import { normalizeUserAddresses } from "../lib/addressUtils";
+import { ANALYTICS_EVENTS, resetAnalyticsIdentity, trackEvent } from "../lib/analytics/posthog";
+import { useLocationStore } from "../store/userLocationStore";
 
 /**
  * Hook for managing user data via ProfileContext (Server-Sourced Identity).
@@ -10,7 +12,7 @@ import { normalizeUserAddresses } from "../lib/addressUtils";
  */
 export const useUserStorage = () => {
   const { baseUrl } = useApi();
-  const { userProfile, isLoading, refetchProfile, hasCheckedSession } = useProfile();
+  const { userProfile, isLoading, isFetching, error, refetchProfile, hasCheckedSession, hasCachedSession } = useProfile();
   const queryClient = useQueryClient();
 
   // Legacy compatibility: saveUser now optimistically updates the cache
@@ -40,48 +42,51 @@ export const useUserStorage = () => {
 
   // Full logout: clear user + optional data
   const logout = async () => {
-    // ✅ ADD DEBUG LOG
-    console.log('[useUserStorage] Logout initiated');
+    trackEvent(
+      ANALYTICS_EVENTS.LOGOUT_COMPLETED,
+      { is_authenticated: Boolean(userProfile?._id || userProfile?.id) },
+      { dedupeKey: "logout_completed", dedupeWindowMs: 3000 }
+    );
+    resetAnalyticsIdentity();
 
+    sessionStorage.setItem("melachow_logout_transition", "1");
+    window.dispatchEvent(new Event("customer:logout-start"));
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2500);
     try {
-      // ✅ Call backend logout endpoint
-      const response = await fetch(`${baseUrl}/user/auth/logout`, {
+      await fetch(`${baseUrl}/user/auth/logout`, {
         method: "POST",
-        credentials: "include", // ✅ Send cookie so backend can clear it
+        credentials: "include",
+        headers: TokenManager.getToken() ? { Authorization: `Bearer ${TokenManager.getToken()}` } : undefined,
+        signal: controller.signal,
       });
-
-      // ✅ ADD DEBUG LOG
-      console.log('[useUserStorage] Logout response:', {
-        status: response.status,
-        ok: response.ok,
-      });
-
     } catch (error) {
       console.error('[useUserStorage] Logout request failed:', error);
-      // ✅ Continue with client-side cleanup even if backend fails
+    } finally {
+      clearTimeout(timeout);
     }
 
-    // ✅ Clear ALL client-side state
+    await queryClient.cancelQueries();
+    queryClient.clear();
     queryClient.setQueryData(["userProfile"], null);
     sessionStorage.removeItem("splashShown");
-    localStorage.removeItem("melachow_user_cache"); // ✅ Clear cache
-    localStorage.removeItem("cart");        // optional, keep client preferences
-    localStorage.removeItem("addresses");   // optional
-    TokenManager.clearToken(); // ✅ Clear fallback token
-
-    // ✅ Invalidate queries to force refetch
-    queryClient.invalidateQueries(["userProfile"]);
-
-    // ✅ ADD DEBUG LOG
-    console.log('[useUserStorage] ✅ Logout cleanup complete');
-
-    // ✅ ADD: Redirect to signin after cleanup (IMPORTANT!)
-    if (typeof window !== 'undefined') {
-      // Small delay to ensure cleanup completes
-      setTimeout(() => {
-        window.location.href = '/auth/signin';
-      }, 100);
+    sessionStorage.removeItem("melachow_guest_loc_prompted");
+    localStorage.removeItem("melachow_user_cache");
+    localStorage.removeItem("melachow_location");
+    localStorage.removeItem("cart");
+    localStorage.removeItem("addresses");
+    useLocationStore.getState().clearLocation();
+    TokenManager.clearToken();
+    if (typeof caches !== "undefined") {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.includes("-dynamic")).map((k) => caches.delete(k)));
+      } catch {}
     }
+    window.location.replace(
+      process.env.NEXT_PUBLIC_MOBILE_BUILD === "true" ? "/auth/signin/" : "/auth/signin"
+    );
   };
 
   // Clear only user payload (client-side only clearance)
@@ -92,7 +97,11 @@ export const useUserStorage = () => {
   return {
     user: userProfile,
     isLoading,
+    isFetching,
+    error,
     hasCheckedSession, // ✅ Expose session check status
+    hasCachedSession,
+    refetchProfile,
     saveUser,
     updateUser,
     clearUser,

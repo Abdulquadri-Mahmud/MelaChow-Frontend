@@ -1,19 +1,25 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { getVendorStorefront } from "@/app/lib/menuApi";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getVendorDeliveryQuote, getVendorStorefront } from "@/app/lib/menuApi";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 import { MapPin, Clock, Star, Search, X, Share2, Flame, ChevronLeft, Store, Gift, ChevronRight, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { getVendorOpenAndCloseStatus } from "@/app/lib/vendor-time/OpenOrClose";
+import { getDeliveryEtaLabel } from "@/app/lib/deliveryEta";
 import ViewVendorSkeleton from "@/app/skeleton/ViewVendorSkeleton";
 import { useFoodModalStore } from "@/app/store/foodModalStore";
 import { useComboModalStore } from "@/app/store/comboModalStore";
 import { useActivePromos } from "@/app/hooks/useActivePromos";
 import { useCart } from "@/app/context/CartContext";
+import { useProfile } from "@/app/context/ProfileContext";
+import { shareCustomerContent } from "@/app/lib/shareCustomerContent";
+import { ANALYTICS_EVENTS, trackEvent } from "@/app/lib/analytics/posthog";
+import { toNumericAmount } from "@/app/lib/analytics/events";
+import { getRestaurantDiscoveryContext, setFoodDiscoveryContext } from "@/app/lib/analytics/discoveryAttribution";
 
 const getItemId = (item) => item?._id || item?.id;
 const isComboItem = (item) => item?.type === "combo" || item?.item_type === "combo";
@@ -29,7 +35,7 @@ const FoodItemRow = ({ item, onSelect }) => {
             <span className="text-[13px] font-normal text-zinc-950 dark:text-zinc-50">From ₦{price.toLocaleString()}</span>
         </div>
         <div className="relative w-[100px] h-[100px] rounded-xl overflow-hidden shrink-0 bg-zinc-100 dark:bg-zinc-800">
-            <img src={item.image_url || item.image || "/placeholder.jpg"} alt={item.name} className="w-full h-full object-cover" onError={(event) => { event.currentTarget.src = "/placeholder.jpg"; event.currentTarget.onerror = null; }} />
+            <img src={item.image_url || item.image || "/placeholder.jpg"} alt={item.name} loading="lazy" decoding="async" className="w-full h-full object-cover" onError={(event) => { event.currentTarget.src = "/placeholder.jpg"; event.currentTarget.onerror = null; }} />
             {!isUnavailable && <div className="absolute bottom-0 inset-x-0 bg-orange-100/95 py-2 text-center text-[12px] font-bold text-orange-700">Add +</div>}</div>
         </div>;
 };
@@ -37,6 +43,13 @@ const FoodItemRow = ({ item, onSelect }) => {
 export default function StorefrontPage({ vendorId: propVendorId }) {
     const params = useParams();
     const vendorId = propVendorId || params.vendorId;
+    const queryClient = useQueryClient();
+    const { userProfile } = useProfile();
+    const defaultAddress = useMemo(
+        () => userProfile?.addresses?.find((address) => address.isDefault) || userProfile?.addresses?.[0],
+        [userProfile]
+    );
+    const addressId = defaultAddress?._id || defaultAddress?.id || null;
     const { activeMealGroups } = useCart();
     const activePerson = activeMealGroups[String(vendorId)]?.label;
     const router = useRouter();    const openFoodModal = useFoodModalStore(state => state.openFoodModal);
@@ -46,29 +59,61 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
 
     const [isSearchActive, setIsSearchActive] = useState(false);    const { platformPromo } = useActivePromos();
 
-    const { data, isLoading, isError } = useQuery({
+    const { data, isLoading, isError, isPlaceholderData } = useQuery({
         queryKey: ["vendor-storefront", vendorId],
         queryFn: () => getVendorStorefront(vendorId),
+        placeholderData: () => {
+            const preview = queryClient.getQueryData(["vendor-preview", vendorId]);
+            return preview ? { vendor: preview, sections: [], unsectioned: [], combos: [] } : undefined;
+        },
         enabled: !!vendorId,
-        staleTime: 0,
-        gcTime: 0,
-        refetchOnMount: "always",
+        staleTime: 5 * 60 * 1000,
+        gcTime: 10 * 60 * 1000,
+        refetchInterval: 5 * 60 * 1000,
+        refetchIntervalInBackground: false,
+        refetchOnMount: true,
         refetchOnWindowFocus: true,
         refetchOnReconnect: true,
     });
 
-    const vendor      = data?.vendor;
+    const { data: deliveryQuote } = useQuery({
+        queryKey: ["vendor-delivery-quote", vendorId, addressId],
+        queryFn: () => getVendorDeliveryQuote(vendorId, addressId),
+        enabled: Boolean(vendorId && addressId),
+        staleTime: 60 * 1000,
+        retry: 1,
+    });
+
+    const vendor      = data?.vendor
+        ? {
+            ...data.vendor,
+            deliveryFee: data.vendor.hasActiveDeliveryPromo
+                ? 0
+                : deliveryQuote?.deliveryFee ?? data.vendor.deliveryFee,
+        }
+        : null;
     const sections    = data?.sections || [];
     const unsectioned = data?.unsectioned || [];
     const combos      = data?.combos || [];
 
-    const selectMenuTab = (id) => {
+    const selectMenuTab = (id, name) => {
         setActiveSectionId(id);
+        trackEvent(ANALYTICS_EVENTS.FOOD_CATEGORY_SELECTED, {
+            restaurant_id: String(vendorId),
+            category_id: String(id),
+            category_name: name || String(id),
+            discovery_source: "restaurant_menu",
+        });
     };
     const handleComboTap = (combo) => {
         if (combo.is_available === false) return;
         const selectedComboId = getItemId(combo);
         if (!selectedComboId) return;
+        setFoodDiscoveryContext(selectedComboId, {
+            discovery_source: searchQuery.trim() ? "restaurant_menu_search" : "restaurant_menu",
+            category_name: "Deals & Combos",
+            search_query: searchQuery.trim() || undefined,
+        });
         openComboModal(selectedComboId, { combo, vendor });
     };
 
@@ -77,23 +122,28 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
         if (item.is_available === false || item.is_in_stock === false) return;
         const selectedFoodId = getItemId(item);
         if (!selectedFoodId) return;
+        setFoodDiscoveryContext(selectedFoodId, {
+            discovery_source: searchQuery.trim() ? "restaurant_menu_search" : "restaurant_menu",
+            category_name: selectedSection?.name || undefined,
+            is_popular: Boolean(item.is_popular),
+            is_featured: Boolean(item.is_featured),
+            search_query: searchQuery.trim() || undefined,
+        });
         openFoodModal(selectedFoodId, { food: item });
     };
 
     const handleShare = async () => {
-        if (navigator.share) {
-            try {
-                await navigator.share({
-                    title: `${vendor.storeName} on MelaChow`,
-                    text: `Check out ${vendor.storeName} in ${vendor.address?.city} on MelaChow!`,
-                    url: window.location.href,
-                });
-            } catch (err) {
-                console.error("Error sharing:", err);
-            }
-        } else {
-            navigator.clipboard.writeText(window.location.href);
-            toast.success("Link copied to clipboard!");
+        try {
+            const result = await shareCustomerContent({
+                title: `${vendor.storeName} on MelaChow`,
+                text: `Check out ${vendor.storeName} on MelaChow!`,
+                path: `/restaurants/${vendorId}`,
+                dialogTitle: "Share restaurant",
+            });
+            if (result === "copied") toast.success("Restaurant link copied");
+        } catch (error) {
+            console.error("Restaurant share failed:", error);
+            toast.error("Could not open sharing. Please try again.");
         }
     };
 
@@ -182,6 +232,83 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
 
     const selectedSection = allSections.find((section) => section._id === activeSectionId) || allSections[0];
 
+    // Track restaurant_viewed (deduped per vendorId) and menu_viewed once storefront loads
+    const trackedRestaurantRef = useRef(null);
+    const trackedMenuRef = useRef(null);
+
+    useEffect(() => {
+        if (!vendor || !vendorId) return;
+        const vid = String(vendorId);
+        if (trackedRestaurantRef.current === vid) return;
+        trackedRestaurantRef.current = vid;
+
+        const attribution = getRestaurantDiscoveryContext(vid) || {};
+        const openStatus = getVendorOpenAndCloseStatus(vendor.openingHours);
+        const primaryCategory = Array.isArray(vendor.cuisineTypes) && vendor.cuisineTypes.length > 0
+            ? vendor.cuisineTypes[0]
+            : undefined;
+
+        trackEvent(
+            ANALYTICS_EVENTS.RESTAURANT_VIEWED,
+            {
+                restaurant_id: vid,
+                restaurant_name: vendor.storeName,
+                restaurant_category: primaryCategory,
+                restaurant_availability: openStatus.startsWith("Open now"),
+                delivery_fee: toNumericAmount(vendor.deliveryFee ?? vendor.distanceBasedDeliveryFee),
+                city: vendor.address?.city,
+                state: vendor.address?.state,
+                discovery_source: attribution.discovery_source || "direct",
+                position: attribution.position,
+                is_featured: Boolean(attribution.is_featured || vendor.hasActiveDeliveryPromo),
+                is_recommended: Boolean(attribution.is_recommended),
+                arrived_via_search: Boolean(attribution.arrived_via_search),
+                arrived_via_category: Boolean(attribution.arrived_via_category),
+                arrived_via_promo: Boolean(attribution.arrived_via_promo || vendor.hasActiveDeliveryPromo),
+            },
+            { dedupeKey: `restaurant_viewed:${vid}`, dedupeWindowMs: 2000 }
+        );
+    }, [vendor, vendorId]);
+
+    useEffect(() => {
+        if (isLoading || isPlaceholderData || !vendor || !vendorId) return;
+        const vid = String(vendorId);
+        if (trackedMenuRef.current === vid) return;
+        trackedMenuRef.current = vid;
+
+        const allItemsCount = allSections[0]?.items?.length || 0;
+        trackEvent(
+            ANALYTICS_EVENTS.MENU_VIEWED,
+            {
+                restaurant_id: vid,
+                restaurant_name: vendor.storeName,
+                section_count: Math.max(0, allSections.length - 1),
+                menu_item_count: allItemsCount,
+                combo_count: combos.length,
+            },
+            { dedupeKey: `menu_viewed:${vid}`, dedupeWindowMs: 2000 }
+        );
+    }, [isLoading, isPlaceholderData, vendor, vendorId, allSections, combos.length]);
+
+    useEffect(() => {
+        const trimmed = searchQuery.trim();
+        if (trimmed.length < 2 || !vendorId) return;
+        const timer = window.setTimeout(() => {
+            const matchedCount = allSections.find((s) => s._id === "all")?.items?.length || 0;
+            trackEvent(
+                ANALYTICS_EVENTS.FOOD_ITEM_SEARCH_PERFORMED,
+                {
+                    restaurant_id: String(vendorId),
+                    search_query: trimmed,
+                    results_count: matchedCount,
+                    search_scope: "restaurant_menu",
+                },
+                { dedupeKey: `menu_search:${vendorId}:${trimmed}:${matchedCount}`, dedupeWindowMs: 1500 }
+            );
+        }, 500);
+        return () => window.clearTimeout(timer);
+    }, [searchQuery, vendorId, allSections]);
+
     if (isLoading) {
         return <ViewVendorSkeleton />;
     }
@@ -192,7 +319,7 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
                 <div className="text-center p-8 bg-zinc-50 dark:bg-zinc-900 rounded-[32px] border border-zinc-100 dark:border-zinc-800 max-w-sm w-full">
                     <Store size={48} className="mx-auto text-zinc-300 mb-4" />
                     <h2 className="text-xl font-medium text-zinc-900 dark:text-white tracking-tight mb-2">Menu Unavailable</h2>
-                    <p className="text-zinc-500 text-sm mb-6">We couldn't load the menu for this restaurant right now.</p>
+                    <p className="text-zinc-500 text-sm mb-6">We could not load the menu for this restaurant right now.</p>
                     <button onClick={() => router.back()} className="w-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 h-12 rounded-2xl font-medium uppercase tracking-widest text-xs">Go Back</button>
                 </div>
             </div>
@@ -215,15 +342,15 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
                 </div>
                 {!isScrolled && (
                     <div className="absolute top-4 left-4 right-4 z-50 flex items-center justify-between">
-                        <button onClick={() => router.back()} className="w-10 h-10 flex items-center justify-center rounded-full bg-medium/20 backdrop-blur-md border border-white/20 text-white">
-                            <ChevronLeft size={24} />
+                        <button onClick={() => router.back()} className="w-9 h-9 flex items-center justify-center rounded-full bg-medium/20 backdrop-blur-md border border-white/20 text-white">
+                            <ChevronLeft size={18} />
                         </button>
                         <div className="flex items-center gap-2">
-                            <button onClick={() => setIsSearchActive(true)} className="w-10 h-10 flex items-center justify-center rounded-full bg-medium/20 backdrop-blur-md border border-white/20 text-white transition-all active:scale-90">
-                                <Search size={20} />
+                            <button onClick={() => setIsSearchActive(true)} className="w-9 h-9 flex items-center justify-center rounded-full bg-medium/20 backdrop-blur-md border border-white/20 text-white transition-all active:scale-90">
+                                <Search size={17} />
                             </button>
-                            <button onClick={handleShare} className="w-10 h-10 flex items-center justify-center rounded-full bg-medium/20 backdrop-blur-md border border-white/20 text-white transition-all active:scale-90">
-                                <Share2 size={20} />
+                            <button onClick={handleShare} className="w-9 h-9 flex items-center justify-center rounded-full bg-medium/20 backdrop-blur-md border border-white/20 text-white transition-all active:scale-90">
+                                <Share2 size={17} />
                             </button>
                         </div>
                     </div>
@@ -248,7 +375,7 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: -72, opacity: 0 }}
                         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                        className="fixed top-0 inset-x-0 z-[60] bg-white/80 dark:bg-zinc-950/80 backdrop-blur-2xl border-b border-zinc-100 dark:border-zinc-800 px-4 h-11 flex items-center justify-between"
+                        className="fixed inset-x-0 top-0 z-[60] box-content h-11 pt-[env(safe-area-inset-top)] bg-white/80 dark:bg-zinc-950/80 backdrop-blur-2xl border-b border-zinc-100 dark:border-zinc-800 px-4 flex items-center justify-between"
                     >
                         <AnimatePresence mode="wait">
                             {!isSearchActive ? (
@@ -269,7 +396,7 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
                                                 <Star size={8} className="text-amber-400 fill-amber-400" />
                                                 <span>{vendor.rating ? Number(vendor.rating).toFixed(1) : "NEW"}</span>
                                                 <span className="w-0.5 h-0.5 bg-zinc-300 rounded-full" />
-                                                <span>Delivery {vendor.estimatedDeliveryTime || "25"} min</span>
+                                                <span>Delivery {getDeliveryEtaLabel(defaultAddress, vendor, vendor.estimatedDeliveryTime)}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -346,17 +473,17 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
                             <div className="text-center space-y-0.5">
                                 <div className="flex items-center gap-1 justify-center">
                                     <Clock size={12} className="text-orange-500" />
-                                    <span className="text-[13px] font-medium text-zinc-900 dark:text-white">{Math.max(0, Number(vendor.estimatedDeliveryTime || 25) - 5)}–{Number(vendor.estimatedDeliveryTime || 25)} min</span>
+                                    <span className="text-[13px] font-medium text-zinc-900 dark:text-white">{getDeliveryEtaLabel(defaultAddress, vendor, vendor.estimatedDeliveryTime)}</span>
                                 </div>
                                 <p className="text-[9px] font-semibold text-zinc-400">Est. delivery</p>
                             </div>
                             <div className="w-px h-6 bg-zinc-100 dark:bg-zinc-800" />
                             <div className="text-center space-y-0.5">
                                 <div className="flex items-center gap-1 justify-center text-orange-500 font-medium text-[13px]">
-                                    {!vendor.deliveryFee || vendor.deliveryFee === 0 ? (
+                                    {Number(vendor.deliveryFee ?? vendor.distanceBasedDeliveryFee ?? 0) <= 0 ? (
                                         <span className="text-green-500">Free</span>
                                     ) : (
-                                        `₦${vendor.deliveryFee.toLocaleString()}`
+                                        `₦${Number(vendor.deliveryFee ?? vendor.distanceBasedDeliveryFee).toLocaleString()}`
                                     )}
                                 </div>
                                 <p className="text-[9px] font-semibold text-zinc-400">Delivery</p>
@@ -406,14 +533,14 @@ export default function StorefrontPage({ vendorId: propVendorId }) {
                 <div className="sticky top-0 z-[70] border-y border-zinc-100 bg-white/95 px-4 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/95">
                     <div className="flex gap-4 overflow-x-auto scrollbar-none">
                         {allSections.map((section) => (
-                            <button key={section._id} onClick={() => selectMenuTab(section._id)} className={`shrink-0 border-b-2 py-3 text-[14px] font-medium capitalize transition-all ${activeSectionId === section._id ? 'border-orange-500 text-orange-600' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-white'}`}>
+                            <button key={section._id} onClick={() => selectMenuTab(section._id, section.name)} className={`shrink-0 border-b-2 py-3 text-[14px] font-medium capitalize transition-all ${activeSectionId === section._id ? 'border-orange-500 text-orange-600' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-white'}`}>
                                 {section.name}
                             </button>
                         ))}
                     </div>
                 </div>
 
-                <div className="px-4 pt-3">{selectedSection?.items?.length ? <section key={selectedSection._id} className="pb-8"><div className="space-y-0">{selectedSection.items.map((item, index) => <FoodItemRow key={`${selectedSection._id}-${item._id}-${index}`} item={item} onSelect={handleItemTap} />)}</div></section> : <div className="flex flex-col items-center justify-center px-10 py-20 text-center"><Search size={32} className="text-zinc-300" /><p className="mt-3 text-sm font-medium text-zinc-500">No menu items found.</p></div>}</div>
+                <div className="px-4 pt-3">{isPlaceholderData ? <div className="space-y-3" aria-label="Loading restaurant menu">{[0, 1, 2].map((index) => <div key={index} className="flex animate-pulse items-center gap-3 border-b border-zinc-100 py-3 dark:border-zinc-800"><div className="flex-1 space-y-2"><div className="h-4 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" /><div className="h-3 w-full rounded bg-zinc-100 dark:bg-zinc-800" /><div className="h-3 w-1/3 rounded bg-zinc-100 dark:bg-zinc-800" /></div><div className="h-20 w-20 rounded-lg bg-zinc-200 dark:bg-zinc-800" /></div>)}</div> : selectedSection?.items?.length ? <section key={selectedSection._id} className="pb-8"><div className="space-y-0">{selectedSection.items.map((item, index) => <FoodItemRow key={`${selectedSection._id}-${item._id}-${index}`} item={item} onSelect={handleItemTap} />)}</div></section> : <div className="flex flex-col items-center justify-center px-10 py-20 text-center"><Search size={32} className="text-zinc-300" /><p className="mt-3 text-sm font-medium text-zinc-500">No menu items found.</p></div>}</div>
             </div>
         </div>
     );

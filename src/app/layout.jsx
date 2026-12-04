@@ -6,12 +6,12 @@ import SwipeableToaster from "./components/toast/SwipeableToaster";
 import "@/app/lib/api"; // Register axios interceptors
 
 export const viewport = {
-  themeColor: "#ea580c",
+  themeColor: "#ffffff",
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
-  viewportFit: 'cover',
+  viewportFit: 'contain',
 };
 
 export const metadata = {
@@ -213,7 +213,7 @@ const foodServiceSchema = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className="antialiased">
         {/* ── Structured Data ─────────────────────────────────────── */}
         <JsonLd data={[organizationSchema, websiteSchema, foodServiceSchema]} />

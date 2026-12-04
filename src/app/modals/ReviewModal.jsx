@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Star, Send, Loader2 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { TokenManager } from "@/app/lib/auth-token";
 
 export default function ReviewModal({ isOpen, onClose, food, vendorId, baseUrl }) {
     const [rating, setRating] = useState(5);
@@ -19,16 +20,18 @@ export default function ReviewModal({ isOpen, onClose, food, vendorId, baseUrl }
 
         setIsSubmitting(true);
         try {
+            const token = TokenManager.getToken();
             await axios.post(
                 `${baseUrl}/user/reviews`,
                 {
                     vendorId: vendorId,
-                    foodId: food.foodId,
+                    foodId: food.foodId || food._id || food.id,
                     rating,
                     comment,
                 },
                 {
-                    withCredentials: true, // ✅ Use cookie-based auth
+                    withCredentials: true,
+                    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
                 }
             );
             toast.success("Review submitted! Thank you for your feedback.");
