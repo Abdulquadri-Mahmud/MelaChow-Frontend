@@ -15,6 +15,7 @@ client.interceptors.request.use((config) => {
 const unwrap = async (request) => (await request).data;
 
 export const goApi = {
+  verifyUnifiedPayment: (reference) => unwrap(client.post(`/payments/${encodeURIComponent(reference)}/verify`)),
   categories: () => unwrap(client.get("/shop/categories")),
   products: (params = {}) => unwrap(client.get("/shop/products", { params })),
   createShopOrder: (payload) => unwrap(client.post("/shop/orders", payload)),
@@ -23,6 +24,7 @@ export const goApi = {
   shopOrders: () => unwrap(client.get("/shop/orders")),
   shopOrder: (id) => unwrap(client.get(`/shop/orders/${encodeURIComponent(id)}`)),
   shopDeliveryCode: (id) => unwrap(client.post(`/shop/orders/${encodeURIComponent(id)}/delivery-code`)),
+  cancelShopOrder: (id) => unwrap(client.post(`/shop/orders/${encodeURIComponent(id)}/cancel`)),
   respondApproval: (id, decision) => unwrap(client.post(`/shop/approvals/${encodeURIComponent(id)}/respond`, { decision })),
   sendPolicy: () => unwrap(client.get("/send/policy")),
   quoteSend: (payload) => unwrap(client.post("/send/quote", payload)),
@@ -32,4 +34,5 @@ export const goApi = {
   sendOrders: () => unwrap(client.get("/send/orders")),
   sendOrder: (id) => unwrap(client.get(`/send/orders/${encodeURIComponent(id)}`)),
   sendDeliveryCode: (id) => unwrap(client.post(`/send/orders/${encodeURIComponent(id)}/delivery-code`)),
+  cancelSendOrder: (id) => unwrap(client.post(`/send/orders/${encodeURIComponent(id)}/cancel`)),
 };
