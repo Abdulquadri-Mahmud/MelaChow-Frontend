@@ -22,6 +22,7 @@ export const goApi = {
   verifyShopPayment: (reference) => unwrap(client.post(`/shop/payments/${encodeURIComponent(reference)}/verify`)),
   shopOrders: () => unwrap(client.get("/shop/orders")),
   shopOrder: (id) => unwrap(client.get(`/shop/orders/${encodeURIComponent(id)}`)),
+  shopDeliveryCode: (id) => unwrap(client.post(`/shop/orders/${encodeURIComponent(id)}/delivery-code`)),
   respondApproval: (id, decision) => unwrap(client.post(`/shop/approvals/${encodeURIComponent(id)}/respond`, { decision })),
   sendPolicy: () => unwrap(client.get("/send/policy")),
   quoteSend: (payload) => unwrap(client.post("/send/quote", payload)),
@@ -30,4 +31,5 @@ export const goApi = {
   verifySendPayment: (reference) => unwrap(client.post(`/send/payments/${encodeURIComponent(reference)}/verify`)),
   sendOrders: () => unwrap(client.get("/send/orders")),
   sendOrder: (id) => unwrap(client.get(`/send/orders/${encodeURIComponent(id)}`)),
+  sendDeliveryCode: (id) => unwrap(client.post(`/send/orders/${encodeURIComponent(id)}/delivery-code`)),
 };
