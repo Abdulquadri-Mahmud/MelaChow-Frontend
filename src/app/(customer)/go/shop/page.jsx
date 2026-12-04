@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import axios from "axios";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, LoaderCircle, Plus, Search, ShoppingBasket, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, LoaderCircle, Plus, Search, ShoppingBasket, ShoppingCart, SlidersHorizontal, Trash2 } from "lucide-react";
 import { goApi } from "@/lib/api/go";
 
 const money = (kobo) => `₦${(Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
@@ -15,6 +15,7 @@ export default function ShopPage() {
   const [addresses, setAddresses] = useState([]);
   const [cart, setCart] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -92,32 +93,51 @@ export default function ShopPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#faf9f6] pb-28 text-[#20241f]">
-      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-8">
-        <Link href="/go" className="inline-flex items-center gap-2 text-sm font-semibold text-[#68716a]"><ArrowLeft size={16} /> MelaChow Go</Link>
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-          <div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#e66d11]">Go · Shop</p><h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Everyday essentials, sorted.</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-[#68716a]">Pick catalogue items and add anything else to the same request. Branch availability is confirmed when we start sourcing.</p></div>
-          <Link href="/go/orders" className="text-sm font-semibold text-[#e66d11]">My Go orders <ArrowRight className="ml-1 inline" size={15} /></Link>
+    <main className="min-h-screen bg-white pb-28 text-[#171923]">
+      <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-8 sm:pt-6">
+        <header className="flex items-center justify-between border-b border-[#f2eee9] pb-3">
+          <Link href="/go" className="flex items-center gap-3 text-left">
+            <span className="grid h-11 w-11 place-items-center rounded-full bg-[#fff1e3] text-[#f45b0b]"><ArrowLeft size={20} /></span>
+            <span><span className="block text-sm font-bold text-[#74300e]">MelaChow Go</span><span className="block text-2xl font-extrabold leading-7">Shop</span></span>
+          </Link>
+          <Link href="/go/orders" aria-label="View Go orders" className="relative grid h-11 w-11 place-items-center rounded-full bg-[#fff1e3] text-[#f45b0b]"><ShoppingCart size={22} /><span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#f45b0b] px-1 text-[10px] font-bold text-white">{cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0)}</span></Link>
+        </header>
+
+        <section className="relative isolate mt-4 min-h-[210px] overflow-hidden rounded-[28px] bg-[#fff0db] sm:min-h-[290px]">
+          <img src="/go/shop-hero.jpg" alt="Fresh groceries and everyday essentials" className="absolute inset-y-0 right-0 -z-20 h-full w-[62%] object-cover object-center sm:w-[60%]" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#fff0db] via-[#fff0db]/95 to-transparent" />
+          <div className="flex min-h-[210px] max-w-[58%] flex-col justify-center px-5 py-6 sm:min-h-[290px] sm:max-w-[52%] sm:px-9">
+            <p className="text-[11px] font-black uppercase tracking-[.16em] text-[#e66d11]">Shop with MelaChow Go</p>
+            <h1 className="mt-2 text-3xl font-black leading-[1.05] text-[#74300e] sm:text-5xl">Your everyday essentials <span className="text-[#f45b0b]">delivered.</span></h1>
+            <p className="mt-3 text-xs leading-5 text-[#68351e] sm:text-sm">Shop our catalogue or request something special.</p>
+            <span className="mt-3 h-1 w-20 rounded-full bg-[#f45b0b]" />
+          </div>
+        </section>
+        <div className="mt-4 flex min-h-12 items-center gap-3 rounded-full border border-[#f0e5da] bg-white px-4 shadow-sm">
+          <Search size={19} className="shrink-0 text-[#f45b0b]" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search for products…" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#999]" />
+          <button type="button" onClick={() => setShowFilters((value) => !value)} className="inline-flex shrink-0 items-center gap-2 border-l border-[#f0e5da] pl-3 text-sm font-bold text-[#74300e]"><SlidersHorizontal size={18} className="text-[#f45b0b]" /><span className="hidden sm:inline">Filter</span></button>
         </div>
+        {showFilters && <label className="mt-3 flex items-center gap-3 rounded-2xl bg-[#fff5eb] px-4 py-3 text-sm font-semibold">Category <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="ml-auto max-w-[65%] rounded-xl border border-[#f0e5da] bg-white px-3 py-2"><option value="">All categories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
 
         {error && <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
-        <div className="mt-7 grid gap-7 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="mt-5 grid gap-7 lg:grid-cols-[minmax(0,1fr)_360px]">
           <section>
-            <label className="flex h-12 items-center gap-3 rounded-2xl border border-[#e8e7e0] bg-white px-4"><Search size={18} className="text-[#8a918a]" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search essentials" className="w-full bg-transparent text-sm outline-none" /></label>
-            <div className="mt-4 flex gap-2 overflow-auto pb-1">
-              <button onClick={() => setSelectedCategory("")} className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold ${!selectedCategory ? "bg-[#18281f] text-white" : "bg-white text-[#59625b] ring-1 ring-[#e8e7e0]"}`}>All products</button>
-              {categories.map((category) => <button key={category.id} onClick={() => setSelectedCategory(category.id)} className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold ${selectedCategory === category.id ? "bg-[#18281f] text-white" : "bg-white text-[#59625b] ring-1 ring-[#e8e7e0]"}`}>{category.name}</button>)}
-            </div>
-            {loading ? <div className="mt-10 flex justify-center text-[#e66d11]"><LoaderCircle className="animate-spin" /></div> : visibleProducts.length ? <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {categories.length > 0 && <div className="flex gap-4 overflow-x-auto pb-2">
+              <button onClick={() => setSelectedCategory("")} className="flex min-w-[76px] flex-col items-center gap-2 text-center text-[11px] font-semibold"><span className={`grid h-16 w-16 place-items-center rounded-full ${!selectedCategory ? "bg-[#ffe1bd] text-[#f45b0b]" : "bg-[#fff4e7] text-[#9a5a2e]"}`}><ShoppingBasket size={28} /></span>All items</button>
+              {categories.map((category, index) => <button key={category.id} onClick={() => setSelectedCategory(category.id)} className="flex min-w-[76px] flex-col items-center gap-2 text-center text-[11px] font-semibold"><span className={`grid h-16 w-16 place-items-center rounded-full ${selectedCategory === category.id ? "bg-[#ffe1bd] text-[#f45b0b]" : index % 2 ? "bg-[#fff7eb] text-[#a26334]" : "bg-[#fff0dc] text-[#a26334]"}`}><ShoppingBasket size={26} /></span><span className="line-clamp-2">{category.name}</span></button>)}
+            </div>}
+            <div className="mt-5 flex items-center justify-between"><h2 className="border-l-4 border-[#f45b0b] pl-3 text-xl font-extrabold">Popular Products</h2>{selectedCategory && <button onClick={() => setSelectedCategory("")} className="text-xs font-bold text-[#e66d11]">See all <ArrowRight size={14} className="ml-1 inline" /></button>}</div>
+            {loading ? <div className="mt-10 flex justify-center text-[#e66d11]"><LoaderCircle className="animate-spin" /></div> : visibleProducts.length ? <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
               {visibleProducts.map((product) => {
                 const prices = (product.branchProducts || []).map((row) => Number(row.price || 0));
                 const lowest = prices.length ? Math.min(...prices) : null;
                 const limited = (product.branchProducts || []).some((row) => row.availabilityStatus === "limited");
-                return <article key={product.id} className="overflow-hidden rounded-2xl border border-[#e9e8e2] bg-white">
-                  {product.image ? <img src={product.image} alt={product.name} className="h-36 w-full object-cover" /> : <div className="grid h-36 place-items-center bg-[#f1f0eb] text-[#a0a59f]"><ShoppingBasket size={28} /></div>}
-                  <div className="p-4"><p className="text-[11px] font-semibold text-[#858d86]">{product.category?.name || "Essentials"} · {product.unit}</p><h2 className="mt-1 font-bold">{product.name}</h2>{product.brand && <p className="mt-0.5 text-xs text-[#737b74]">{product.brand}</p>}
-                    <div className="mt-3 flex items-center justify-between gap-2"><span className="text-sm font-extrabold">{lowest == null ? "Price confirmed by branch" : `From ${money(lowest)}`}</span><button onClick={() => addProduct(product)} className="grid h-9 w-9 place-items-center rounded-xl bg-[#f48525] text-white hover:bg-[#df7018]" aria-label={`Add ${product.name}`}><Plus size={18} /></button></div>
+                return <article key={product.id} className="overflow-hidden rounded-2xl border border-[#eee6df] bg-white shadow-[0_3px_12px_rgba(48,32,18,.06)]">
+                  {product.image ? <img src={product.image} alt={product.name} className="h-28 w-full object-contain p-2 sm:h-36" /> : <div className="grid h-28 place-items-center bg-gradient-to-br from-[#fff4e7] to-[#fffaf4] text-[#e5a067] sm:h-36"><ShoppingBasket size={34} /></div>}
+                  <div className="p-3 sm:p-4"><p className="text-[10px] font-semibold text-[#858d86]">{product.category?.name || "Essentials"}{product.unit ? ` · ${product.unit}` : ""}</p><h2 className="mt-1 min-h-10 text-sm font-bold leading-5 sm:text-base">{product.name}</h2>{product.brand && <p className="mt-0.5 truncate text-xs text-[#737b74]">{product.brand}</p>}
+                    <div className="mt-2 text-sm font-extrabold text-[#e66d11]">{lowest == null ? "Price confirmed" : money(lowest)}</div><button onClick={() => addProduct(product)} className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#f45b0b] text-xs font-bold text-white shadow-sm transition hover:bg-[#df4e05] sm:text-sm" aria-label={`Add ${product.name}`}><ShoppingCart size={16} /> Add to Cart</button>
                     <p className="mt-2 text-[11px] leading-4 text-[#777f78]">{limited ? "Limited availability · confirmation required" : "Branch availability is confirmed after checkout"}</p>
                   </div>
                 </article>;
