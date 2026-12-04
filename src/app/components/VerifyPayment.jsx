@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { verifyPaymentV2 } from "../lib/orderService";
+import { goApi } from "../../lib/api/go";
 import { useCart } from "../context/CartContext";
 import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics/posthog";
 import { extractCoarseDeliveryArea, toNumericAmount } from "../lib/analytics/events";
@@ -16,6 +17,7 @@ export default function VerifyPayment() {
   const searchParams = useSearchParams();
   const [status, setStatus] = useState("verifying");
   const [order, setOrder] = useState(null);
+  const [goService, setGoService] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [retryMessage, setRetryMessage] = useState("");
   const [retryCount, setRetryCount] = useState(0);
@@ -64,6 +66,19 @@ export default function VerifyPayment() {
       setRetryMessage("");
       setStatus("verifying");
 
+      let goResult;
+      try { goResult = await goApi.verifyUnifiedPayment(reference); }
+      catch (goError) {
+        if (![401, 403].includes(Number(goError.response?.status))) throw goError;
+        goResult = { isGo: false };
+      }
+      if (goResult.isGo) {
+        setGoService(String(goResult.service || "SHOP").toLowerCase());
+        setOrder({ ...goResult.order, orderId: goResult.order?.id, total: Number(goResult.order?.totalPaid || goResult.order?.quotedTotal || 0) / 100, paymentStatus: goResult.order?.paymentStatus });
+        setStatus("success");
+        queryClient.invalidateQueries({ queryKey: ["userWallet"] });
+        return;
+      }
       const res = await verifyPaymentV2(reference);
       console.log("V2 Payment Verification Response:", res);
 
@@ -353,6 +368,16 @@ export default function VerifyPayment() {
 
   // 3. Success State
   if (status === "success" && order) {
+    if (goService) return (
+      <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-4 text-center">
+        <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-8 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-green-500 text-white"><Check size={30} strokeWidth={3}/></div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-zinc-100">MelaChow Go payment confirmed</h1>
+          <p className="mt-2 text-sm text-slate-500">{order.orderReference} · ₦{Number(order.total).toLocaleString()}</p>
+          <button onClick={() => router.replace(`/go/orders/${order.id}?type=${goService}`)} className="mt-6 w-full rounded-xl bg-orange-600 px-4 py-3 font-semibold text-white">View Go order</button>
+        </div>
+      </div>
+    );
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col pb-12 transition-colors duration-300">
         <Header2 />
