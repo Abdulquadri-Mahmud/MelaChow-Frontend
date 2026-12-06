@@ -1,8 +1,7 @@
 import axios from "axios";
 import { TokenManager } from "../../app/lib/auth-token";
 
-const client = axios.create({ baseURL: "/api/go", withCredentials: true, headers: { "Content-Type": "application/json" } });
-client.interceptors.request.use((config) => {
+const attachUserToken = (config) => {
   if (typeof window !== "undefined") {
     try {
       const token = TokenManager.getToken("user");
@@ -10,16 +9,24 @@ client.interceptors.request.use((config) => {
     } catch {}
   }
   return config;
-});
+};
+
+const client = axios.create({ baseURL: "/api/go", withCredentials: true, headers: { "Content-Type": "application/json" } });
+client.interceptors.request.use(attachUserToken);
+
+const rootClient = axios.create({ baseURL: "/api", withCredentials: true, headers: { "Content-Type": "application/json" } });
+rootClient.interceptors.request.use(attachUserToken);
 
 const unwrap = async (request) => (await request).data;
 
 export const goApi = {
+  myAddresses: () => unwrap(rootClient.get("/user/my-address")),
+  myWallet: () => unwrap(rootClient.get("/wallet/balance")).catch(() => null),
   verifyUnifiedPayment: (reference) => unwrap(client.post(`/payments/${encodeURIComponent(reference)}/verify`)),
   categories: () => unwrap(client.get("/shop/categories")),
   products: (params = {}) => unwrap(client.get("/shop/products", { params })),
   createShopOrder: (payload) => unwrap(client.post("/shop/orders", payload)),
-  initializeShopPayment: (orderId) => unwrap(client.post(`/shop/orders/${encodeURIComponent(orderId)}/payment`)),
+  initializeShopPayment: (orderId, payload = {}) => unwrap(client.post(`/shop/orders/${encodeURIComponent(orderId)}/payment`, payload)),
   verifyShopPayment: (reference) => unwrap(client.post(`/shop/payments/${encodeURIComponent(reference)}/verify`)),
   shopOrders: () => unwrap(client.get("/shop/orders")),
   shopOrder: (id) => unwrap(client.get(`/shop/orders/${encodeURIComponent(id)}`)),
@@ -29,10 +36,11 @@ export const goApi = {
   sendPolicy: () => unwrap(client.get("/send/policy")),
   quoteSend: (payload) => unwrap(client.post("/send/quote", payload)),
   createSendOrder: (payload) => unwrap(client.post("/send/orders", payload)),
-  initializeSendPayment: (orderId) => unwrap(client.post(`/send/orders/${encodeURIComponent(orderId)}/payment`)),
+  initializeSendPayment: (orderId, payload = {}) => unwrap(client.post(`/send/orders/${encodeURIComponent(orderId)}/payment`, payload)),
   verifySendPayment: (reference) => unwrap(client.post(`/send/payments/${encodeURIComponent(reference)}/verify`)),
   sendOrders: () => unwrap(client.get("/send/orders")),
   sendOrder: (id) => unwrap(client.get(`/send/orders/${encodeURIComponent(id)}`)),
+  sendPickupCode: (id) => unwrap(client.post(`/send/orders/${encodeURIComponent(id)}/pickup-code`)),
   sendDeliveryCode: (id) => unwrap(client.post(`/send/orders/${encodeURIComponent(id)}/delivery-code`)),
   cancelSendOrder: (id) => unwrap(client.post(`/send/orders/${encodeURIComponent(id)}/cancel`)),
 };

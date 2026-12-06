@@ -7,6 +7,7 @@ import SearchBar from "@/app/components/Home_Components/SearchBar";
 import SmartRecommendations from "@/app/components/Home_Components/SmartRecommendations";
 import VendorList from "@/app/components/Home_Components/VendorList";
 import PromoAnnouncementBanner from "@/app/components/Home_Components/PromoAnnouncementBanner";
+import MelaChowGoBanner from "@/app/components/Home_Components/MelaChowGoBanner";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import { useLocationStore } from "@/app/store/userLocationStore";
 import AddressModal from "@/app/modals/AddressModal";
@@ -53,6 +54,7 @@ export default function HomePage() {
       <div className="md:px-4 p-2 space-y-2.5">
         <SearchBar />
         <PromoAnnouncementBanner />
+        <MelaChowGoBanner />
         <CategoryList />
         <div id="vendor-list-anchor">
           <Suspense fallback={null}>

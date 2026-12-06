@@ -73,7 +73,11 @@ export default function VerifyPayment() {
         goResult = { isGo: false };
       }
       if (goResult.isGo) {
-        setGoService(String(goResult.service || "SHOP").toLowerCase());
+        const svc = String(goResult.service || "SHOP").toLowerCase();
+        setGoService(svc);
+        if (svc === "shop" && typeof window !== "undefined") {
+          try { window.localStorage.removeItem("melachow-go-shop-cart-v1"); } catch {}
+        }
         setOrder({ ...goResult.order, orderId: goResult.order?.id, total: Number(goResult.order?.totalPaid || goResult.order?.quotedTotal || 0) / 100, paymentStatus: goResult.order?.paymentStatus });
         setStatus("success");
         queryClient.invalidateQueries({ queryKey: ["userWallet"] });
@@ -354,10 +358,10 @@ export default function VerifyPayment() {
                 <RefreshCw size={18} /> Retry Verification
               </button>
               <button
-                onClick={() => router.push("/checkout")}
+                onClick={() => router.push(String(reference || "").startsWith("GO_") ? "/go/orders" : "/checkout")}
                 className="w-full py-3 rounded-lg bg-slate-100 dark:bg-zinc-800 dark:text-zinc-300 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition-colors"
               >
-                Return to Checkout
+                {String(reference || "").startsWith("GO_") ? "View Go Orders" : "Return to Checkout"}
               </button>
             </div>
           </motion.div>
