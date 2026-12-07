@@ -74,9 +74,19 @@ export default function Signin() {
       navigating = true;
       let redirectTarget = "/";
       try {
+        const params = new URLSearchParams(window.location.search);
+        const queryRedirect = params.get("redirect");
         const storedRedirect = sessionStorage.getItem("melachow_post_login_redirect");
-        if (storedRedirect && storedRedirect.startsWith("/") && !storedRedirect.startsWith("/auth/")) {
-          redirectTarget = storedRedirect;
+        const candidate = queryRedirect || storedRedirect;
+        if (
+          candidate &&
+          candidate.startsWith("/") &&
+          !candidate.startsWith("//") &&
+          !candidate.startsWith("/auth/")
+        ) {
+          redirectTarget = candidate;
+        }
+        if (storedRedirect) {
           sessionStorage.removeItem("melachow_post_login_redirect");
         }
       } catch {

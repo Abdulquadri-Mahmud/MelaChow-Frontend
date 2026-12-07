@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -54,6 +54,7 @@ const EXCEPTION_STATUSES = new Set([
 ]);
 
 export default function GoOrderDetailPage() {
+  const router = useRouter();
   const routeParams = useParams();
   const orderId = Array.isArray(routeParams?.orderId) ? routeParams.orderId[0] : routeParams?.orderId;
   const search = useSearchParams();
@@ -165,9 +166,20 @@ export default function GoOrderDetailPage() {
       <header className="sticky top-0 z-20 border-b border-[#FFE5D0] bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
         <div className="mx-auto flex max-w-xl items-center justify-between px-3 py-2.5">
           <div className="flex items-center gap-2.5">
-            <Link href="/go/orders" className="grid h-8 w-8 place-items-center rounded-full bg-[#FFF3E8] text-[#4A1E0A] dark:bg-zinc-800 dark:text-zinc-100">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined" && window.history.length > 1) {
+                  router.back();
+                } else {
+                  router.push("/go/orders");
+                }
+              }}
+              aria-label="Go back"
+              className="grid h-8 w-8 place-items-center rounded-full bg-[#FFF3E8] text-[#4A1E0A] dark:bg-zinc-800 dark:text-zinc-100"
+            >
               <ArrowLeft size={16} />
-            </Link>
+            </button>
             <div>
               <p className="text-[10px] font-bold uppercase text-[#FF6B00]">MelaChow Go · {type}</p>
               <h1 className="text-sm font-extrabold leading-tight">

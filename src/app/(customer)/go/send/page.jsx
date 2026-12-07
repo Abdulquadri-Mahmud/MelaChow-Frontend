@@ -91,9 +91,91 @@ export default function GoSendPage() {
     specialHandling: "",
     acceptRestrictions: false,
   });
+  const SEND_DRAFT_KEY = "melachow-go-send-draft-v1";
+  const draftHydratedRef = useRef(false);
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // Restore saved pickup/delivery addresses & draft fields on mount (and resume quote if returning from login)
+  useEffect(() => {
+    let restored = null;
+    try {
+      const raw = window.localStorage.getItem(SEND_DRAFT_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && typeof saved === "object") {
+          restored = { ...saved, image: "" };
+          setForm((prev) => ({ ...prev, ...restored }));
+        }
+      }
+    } catch {}
+    draftHydratedRef.current = true;
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("resumeQuote") === "1") {
+        params.delete("resumeQuote");
+        const clean = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+        window.history.replaceState({}, "", clean);
+
+        if (
+          restored &&
+          Number.isFinite(Number(restored.pickupLat)) &&
+          Number.isFinite(Number(restored.pickupLng)) &&
+          Number.isFinite(Number(restored.destinationLat)) &&
+          Number.isFinite(Number(restored.destinationLng)) &&
+          restored.pickupAddress &&
+          restored.destinationAddress &&
+          restored.parcelDescription
+        ) {
+          const payload = {
+            pickupAddress: String(restored.pickupAddress).trim(),
+            pickupLatitude: Number(restored.pickupLat),
+            pickupLongitude: Number(restored.pickupLng),
+            senderName: String(restored.senderName || "").trim(),
+            senderPhone: String(restored.senderPhone || "").trim(),
+            pickupInstructions: String(restored.pickupInstructions || "").trim(),
+            destinationAddress: String(restored.destinationAddress).trim(),
+            destinationLatitude: Number(restored.destinationLat),
+            destinationLongitude: Number(restored.destinationLng),
+            recipientName: String(restored.recipientName || "").trim(),
+            recipientPhone: String(restored.recipientPhone || "").trim(),
+            deliveryInstructions: String(restored.deliveryInstructions || "").trim(),
+            parcelDescription: String(restored.parcelDescription).trim(),
+            parcelWeightGrams: Math.round(Number(restored.weightKg || 1) * 1000),
+            parcelDimensions: {
+              lengthCm: Number(restored.lengthCm || 25),
+              widthCm: Number(restored.widthCm || 20),
+              heightCm: Number(restored.heightCm || 15),
+            },
+            specialHandling: String(restored.specialHandling || "").trim(),
+            acceptRestrictions: Boolean(restored.acceptRestrictions),
+          };
+          setBusy(true);
+          goApi
+            .quoteSend(payload)
+            .then((res) => {
+              if (res?.quote) {
+                setQuote(res.quote);
+                setStep("quote");
+              }
+            })
+            .catch(() => null)
+            .finally(() => setBusy(false));
+        }
+      }
+    } catch {}
+  }, []);
+
+  // Persist pickup/delivery addresses & draft fields whenever updated
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    try {
+      const { image: _skipImage, ...persistable } = form;
+      window.localStorage.setItem(SEND_DRAFT_KEY, JSON.stringify(persistable));
+    } catch {}
+  }, [form]);
 
   useEffect(() => {
     goApi.sendPolicy().then((res) => setPolicy(res.policy)).catch(() => null);
@@ -267,15 +349,19 @@ export default function GoSendPage() {
       if (!orderId) throw new Error("Send order could not be created.");
       const pay = await goApi.initializeSendPayment(orderId, { paymentMethod });
       if (pay.payment?.authorizationUrl) {
+        try { window.localStorage.removeItem(SEND_DRAFT_KEY); } catch {}
         window.location.href = pay.payment.authorizationUrl;
         return;
       }
       if (pay.payment?.paid) {
+        try { window.localStorage.removeItem(SEND_DRAFT_KEY); } catch {}
         router.push(`/go/orders/${orderId}?type=send`);
       }
     } catch (err) {
       if ([401, 403].includes(Number(err?.response?.status))) {
-        router.push("/auth/signin?redirect=/go/send");
+        const returnPath = "/go/send?resumeQuote=1";
+        try { window.sessionStorage.setItem("melachow_post_login_redirect", returnPath); } catch {}
+        router.push(`/auth/signin?redirect=${encodeURIComponent(returnPath)}`);
         return;
       }
       setError(err.response?.data?.message || err.message || "Could not start payment.");
