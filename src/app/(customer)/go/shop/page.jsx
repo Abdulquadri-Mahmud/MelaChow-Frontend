@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import toast from "react-hot-toast";
 import {
   ArrowLeft,
   ArrowRight,
@@ -23,8 +25,36 @@ import {
   X,
 } from "lucide-react";
 import { goApi } from "@/lib/api/go";
+import { useUserStorage } from "@/app/hooks/useUserStorage";
+import DeliveryPinField from "@/app/components/DeliveryPinField";
+import AddressAutocomplete from "@/app/components/AddressAutocomplete";
+import { getDeliveryPosition, reverseGeocodeWithOpenStreetMap } from "@/app/lib/deliveryGeolocation";
 
 const CART_KEY = "melachow-go-shop-cart-v1";
+const GO_CATEGORIES_CACHE_KEY = "melachow_go_shop_categories_v1";
+
+const readCachedGoCategories = () => {
+  if (typeof window === "undefined") return { data: undefined, savedAt: 0 };
+  try {
+    const raw = window.localStorage.getItem(GO_CATEGORIES_CACHE_KEY);
+    if (!raw) return { data: undefined, savedAt: 0 };
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.categories) && parsed.categories.length > 0) {
+      return { data: parsed.categories, savedAt: Number(parsed.savedAt) || 0 };
+    }
+  } catch {}
+  return { data: undefined, savedAt: 0 };
+};
+
+const writeCachedGoCategories = (categories) => {
+  if (typeof window === "undefined" || !Array.isArray(categories)) return;
+  try {
+    window.localStorage.setItem(
+      GO_CATEGORIES_CACHE_KEY,
+      JSON.stringify({ categories, savedAt: Date.now() })
+    );
+  } catch {}
+};
 const naira = (kobo) => `₦${Math.round(Number(kobo || 0) / 100).toLocaleString()}`;
 const availabilityInfo = (product) => {
   const rows = product.branchProducts || [];
@@ -59,12 +89,42 @@ const categoryIconEmoji = (name = "") => {
 
 export default function GoShopPage() {
   const router = useRouter();
-  const [categories, setCategories] = useState([]);
+  const queryClient = useQueryClient();
+  const { user: profileUser } = useUserStorage();
+  const cachedCats = useMemo(() => readCachedGoCategories(), []);
+  const {
+    data: categories = [],
+    isLoading: categoriesLoading,
+    isError: categoriesError,
+  } = useQuery({
+    queryKey: ["go_shop_categories"],
+    queryFn: async () => {
+      const res = await goApi.categories();
+      const list = Array.isArray(res?.categories) ? res.categories : [];
+      if (list.length > 0) writeCachedGoCategories(list);
+      return list;
+    },
+    initialData: cachedCats.data,
+    initialDataUpdatedAt: cachedCats.savedAt || 0,
+    staleTime: 1000 * 60 * 5, // Refresh every 5 minutes
+    gcTime: Infinity,
+    retry: 2,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: false,
+  });
+
   const [products, setProducts] = useState([]);
   const [addresses, setAddresses] = useState([]);
   const [isGuest, setIsGuest] = useState(false);
   const [walletKobo, setWalletKobo] = useState(null);
   const [addressId, setAddressId] = useState("");
+  const [showAddAddress, setShowAddAddress] = useState(false);
+  const [newAddressLine, setNewAddressLine] = useState("");
+  const [newAddressCoords, setNewAddressCoords] = useState(null);
+  const [newAddressCity, setNewAddressCity] = useState("");
+  const [newAddressState, setNewAddressState] = useState("");
+  const [locatingPin, setLocatingPin] = useState(false);
+  const [savingAddress, setSavingAddress] = useState(false);
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [availabilityFilter, setAvailabilityFilter] = useState("all");
@@ -103,13 +163,22 @@ export default function GoShopPage() {
     try { window.localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { }
   }, [cart]);
 
+  // Hydrate default address from profileUser immediately when available
+  useEffect(() => {
+    const profileAddrs = Array.isArray(profileUser?.addresses) ? profileUser.addresses : [];
+    if (profileAddrs.length > 0 && addresses.length === 0) {
+      setAddresses(profileAddrs);
+      const preferred = profileAddrs.find((a) => a.isDefault) || profileAddrs[0];
+      if (preferred) setAddressId(preferred.id || preferred._id || "");
+    }
+  }, [profileUser, addresses.length]);
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [catRes, prodRes] = await Promise.all([goApi.categories(), goApi.products()]);
+        const prodRes = await goApi.products();
         if (!active) return;
-        setCategories(catRes.categories || []);
         setProducts(prodRes.products || []);
       } catch (err) {
         if (active) setError(err.response?.data?.message || "Could not load MelaChow Go Shop catalogue.");
@@ -118,12 +187,20 @@ export default function GoShopPage() {
       }
 
       try {
-        const [addrRes, walletRes] = await Promise.all([goApi.myAddresses(), goApi.myWallet()]);
+        const [addrRes, walletRes] = await Promise.all([
+          goApi.myAddresses().catch((err) => {
+            if ([401, 403].includes(Number(err?.response?.status))) throw err;
+            return null;
+          }),
+          goApi.myWallet(),
+        ]);
         if (!active) return;
         const rows = addrRes?.addresses || addrRes?.data || [];
-        setAddresses(rows);
-        const preferred = rows.find((a) => a.isDefault) || rows[0];
-        if (preferred) setAddressId(preferred.id || preferred._id);
+        if (rows.length > 0) {
+          setAddresses(rows);
+          const preferred = rows.find((a) => a.isDefault) || rows[0];
+          if (preferred) setAddressId(preferred.id || preferred._id);
+        }
         const bal = walletRes?.balance ?? walletRes?.data?.balance ?? walletRes?.wallet?.balance;
         if (bal != null && Number.isFinite(Number(bal))) setWalletKobo(Number(bal));
       } catch (err) {
@@ -132,6 +209,65 @@ export default function GoShopPage() {
     })();
     return () => { active = false; };
   }, []);
+
+  const captureInlineDeliveryPin = async () => {
+    setLocatingPin(true);
+    try {
+      const { coords } = await getDeliveryPosition();
+      const pin = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
+      setNewAddressCoords(pin);
+      try {
+        const resolved = await reverseGeocodeWithOpenStreetMap(pin);
+        setNewAddressLine((curr) => resolved.addressLine || curr);
+        if (resolved.city) setNewAddressCity(resolved.city);
+        if (resolved.state) setNewAddressState(resolved.state);
+        toast.success("Location captured!");
+      } catch {
+        toast.success("GPS pin captured. Enter your street address.");
+      }
+    } catch (err) {
+      toast.error(err?.message || "Could not capture your GPS location.");
+    } finally {
+      setLocatingPin(false);
+    }
+  };
+
+  const handleSaveInlineAddress = async () => {
+    if (!newAddressLine.trim() || !newAddressCoords) {
+      toast.error("Please capture your delivery pin and enter your address.");
+      return;
+    }
+    setSavingAddress(true);
+    try {
+      const res = await goApi.saveAddress({
+        addressLine: newAddressLine.trim(),
+        formattedAddress: newAddressLine.trim(),
+        city: newAddressCity || "Lagos",
+        state: newAddressState || "Lagos",
+        coordinates: { lat: Number(newAddressCoords.lat), lng: Number(newAddressCoords.lng) },
+        isDefault: addresses.length === 0,
+      });
+      const updated = res?.addresses || res?.data || [];
+      if (Array.isArray(updated) && updated.length > 0) {
+        setAddresses(updated);
+        const newest = updated[updated.length - 1];
+        setAddressId(newest?.id || newest?._id || "");
+      } else if (res?.address) {
+        const nextList = [...addresses, res.address];
+        setAddresses(nextList);
+        setAddressId(res.address.id || res.address._id || "");
+      }
+      queryClient.invalidateQueries({ queryKey: ["userProfile"] });
+      setShowAddAddress(false);
+      setNewAddressLine("");
+      setNewAddressCoords(null);
+      toast.success("Delivery address saved!");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Could not save address.");
+    } finally {
+      setSavingAddress(false);
+    }
+  };
 
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -372,19 +508,21 @@ export default function GoShopPage() {
             >
               Orders
             </Link>
-            <button
-              type="button"
-              onClick={() => setCartOpen(true)}
-              className="relative grid h-9 w-9 place-items-center rounded-full bg-orange-600 text-white shadow-sm transition hover:bg-orange-700"
-              aria-label="Open shopping cart"
-            >
-              <ShoppingCart size={17} />
+            <div className="relative inline-flex shrink-0">
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-600 text-white shadow-sm transition hover:bg-orange-700"
+                aria-label="Open shopping cart"
+              >
+                <ShoppingCart size={18} />
+              </button>
               {cartCount > 0 && (
-                <span className="absolute -right-1 -top-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-zinc-900 px-1 text-[9px] font-extrabold text-white shadow">
+                <span className="pointer-events-none absolute -right-1 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-zinc-900 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:bg-white dark:text-zinc-900 dark:ring-zinc-950">
                   {cartCount}
                 </span>
               )}
-            </button>
+            </div>
           </div>
         </div>
       </header>
@@ -459,47 +597,81 @@ export default function GoShopPage() {
           </div>
         )}
 
-        {/* Horizontal Circular Category Icons */}
-        <section className="mt-3 overflow-x-auto pb-1.5">
-          <div className="flex gap-2.5">
-            <button
-              type="button"
-              onClick={() => setCategoryId("")}
-              className="flex w-[62px] shrink-0 flex-col items-center gap-1 text-center"
-            >
-              <span
-                className={`grid h-11 w-11 place-items-center rounded-full border-2 text-lg transition ${categoryId === "" ? "border-orange-500 bg-zinc-100 shadow-sm dark:bg-orange-950/40" : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
-                  }`}
-              >
-                ✨
-              </span>
-              <span className={`text-[10px] font-bold leading-tight ${categoryId === "" ? "text-orange-600" : ""}`}>
-                All
-              </span>
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategoryId(cat.id)}
-                className="flex w-[62px] shrink-0 flex-col items-center gap-1 text-center"
-              >
-                <span
-                  className={`grid h-11 w-11 place-items-center overflow-hidden rounded-full border-2 bg-white text-lg transition dark:bg-zinc-900 ${categoryId === cat.id ? "border-orange-500 shadow-sm" : "border-zinc-200 dark:border-zinc-800"
-                    }`}
+        {/* Shop Categories — styled like MelaChow Food Categories with default skeleton + 5-min cache */}
+        <section className="mt-4">
+          {categoriesLoading || (categoriesError && categories.length === 0) ? (
+            <div className="relative -mx-2">
+              <div className="no-scrollbar flex gap-3 overflow-x-auto overscroll-x-contain px-3 pb-2 pt-1 sm:gap-4 sm:px-4">
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="flex min-w-[68px] flex-col items-center gap-2 sm:min-w-[85px]">
+                    <div className="h-16 w-16 animate-pulse rounded-[22px] bg-zinc-200 dark:bg-zinc-800 sm:h-20 sm:w-20 sm:rounded-[28px]" />
+                    <div className="h-3 w-14 animate-pulse rounded bg-zinc-200/80 dark:bg-zinc-800" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="relative -mx-2">
+              <div className="pointer-events-none absolute bottom-0 left-0 top-0 z-10 w-5 bg-gradient-to-r from-zinc-50 to-transparent dark:from-zinc-950 sm:w-10" />
+              <div className="pointer-events-none absolute bottom-0 right-0 top-0 z-10 w-5 bg-gradient-to-l from-zinc-50 to-transparent dark:from-zinc-950 sm:w-10" />
+              <div className="no-scrollbar flex snap-x gap-3 overflow-x-auto overscroll-x-contain px-3 pb-2 pt-1 sm:gap-4 sm:px-4">
+                <button
+                  type="button"
+                  onClick={() => setCategoryId("")}
+                  className="group flex min-w-[68px] shrink-0 snap-center flex-col items-center gap-1.5 text-center sm:min-w-[85px]"
                 >
-                  {cat.image ? (
-                    <img src={cat.image} alt={cat.name} className="h-full w-full object-cover" />
-                  ) : (
-                    categoryIconEmoji(cat.name)
-                  )}
-                </span>
-                <span className={`line-clamp-2 text-[10px] font-bold leading-tight ${categoryId === cat.id ? "text-orange-600" : ""}`}>
-                  {cat.name}
-                </span>
-              </button>
-            ))}
-          </div>
+                  <div
+                    className={`relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-[22px] border text-2xl transition-all duration-200 sm:h-20 sm:w-20 sm:rounded-[28px] ${
+                      categoryId === ""
+                        ? "border-orange-500 bg-orange-600 text-white shadow-md shadow-orange-600/20"
+                        : "border-zinc-200 bg-white text-zinc-700 shadow-xs hover:border-orange-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                    }`}
+                  >
+                    ✨
+                  </div>
+                  <span
+                    className={`text-[11px] font-bold leading-tight ${
+                      categoryId === "" ? "text-orange-600" : "text-zinc-700 dark:text-zinc-300"
+                    }`}
+                  >
+                    All
+                  </span>
+                </button>
+                {categories.map((cat) => {
+                  const active = categoryId === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategoryId(cat.id)}
+                      className="group flex min-w-[68px] shrink-0 snap-center flex-col items-center gap-1.5 text-center sm:min-w-[85px]"
+                    >
+                      <div
+                        className={`relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-[22px] border transition-all duration-200 sm:h-20 sm:w-20 sm:rounded-[28px] ${
+                          active
+                            ? "border-orange-500 bg-orange-50 ring-2 ring-orange-500/25 shadow-md shadow-orange-600/15 dark:bg-orange-950/30"
+                            : "border-zinc-200 bg-white shadow-xs hover:border-orange-300 dark:border-zinc-800 dark:bg-zinc-900"
+                        }`}
+                      >
+                        {cat.image ? (
+                          <img src={cat.image} alt={cat.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <span className="text-2xl">{categoryIconEmoji(cat.name)}</span>
+                        )}
+                      </div>
+                      <span
+                        className={`line-clamp-2 max-w-[74px] text-[11px] font-bold leading-tight sm:max-w-[88px] ${
+                          active ? "text-orange-600" : "text-zinc-700 dark:text-zinc-300"
+                        }`}
+                      >
+                        {cat.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Popular Products Header */}
@@ -708,7 +880,7 @@ export default function GoShopPage() {
         );
         return (
           <div
-            className="fixed inset-0 z-[999] flex items-end justify-center bg-black/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4"
+            className="fixed inset-0 z-[10005] flex items-end justify-center bg-black/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4"
             onClick={() => setSelectedProduct(null)}
           >
             <div
@@ -869,7 +1041,7 @@ export default function GoShopPage() {
               </div>
 
               {/* Sticky Modal Footer CTA */}
-              <div className="shrink-0 border-t border-zinc-100 bg-white px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="shrink-0 border-t border-zinc-100 bg-white px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-zinc-800 dark:bg-zinc-900">
                 {hasModalVariants ? (
                   <button
                     type="button"
@@ -903,7 +1075,7 @@ export default function GoShopPage() {
 
       {/* Request Anything Full-Page Modal */}
       {requestOpen && (
-        <form onSubmit={addCustomItem} className="fixed inset-0 z-[999] flex flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+        <form onSubmit={addCustomItem} className="fixed inset-0 z-[10005] flex flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
           <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
             <div>
               <p className="text-[10px] font-bold uppercase text-orange-600">MelaChow Go</p>
@@ -986,7 +1158,7 @@ export default function GoShopPage() {
 
       {/* Shopping Cart & Checkout Full-Page Modal */}
       {cartOpen && (
-        <div className="fixed inset-0 z-[999] flex flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+        <div className="fixed inset-0 z-[10005] flex flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
           <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
             <div>
               <p className="text-[10px] font-bold uppercase text-orange-600">MelaChow Go Shop</p>
@@ -1052,12 +1224,51 @@ export default function GoShopPage() {
                       ))}
 
                       <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/60">
-                        <label className="flex items-center gap-1.5 text-xs font-extrabold">
-                          <MapPin size={14} className="text-orange-600" /> Delivery Address
-                        </label>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-1.5 text-xs font-extrabold">
+                            <MapPin size={14} className="text-orange-600" /> Delivery Address
+                          </label>
+                          {!isGuest && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAddAddress((v) => !v)}
+                              className="text-[11px] font-bold text-orange-600 hover:underline"
+                            >
+                              {showAddAddress ? "Cancel" : addresses.length > 0 ? "+ Add / Pin New" : "+ Capture Address"}
+                            </button>
+                          )}
+                        </div>
                         {isGuest ? (
                           <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-300">Sign in to choose a delivery address and complete checkout.</p>
-                        ) : addresses.length > 0 ? (
+                        ) : showAddAddress || addresses.length === 0 ? (
+                          <div className="mt-2.5 space-y-3">
+                            <DeliveryPinField
+                              coordinates={newAddressCoords}
+                              locating={locatingPin}
+                              onCapture={captureInlineDeliveryPin}
+                            />
+                            <AddressAutocomplete
+                              value={newAddressLine}
+                              onChange={setNewAddressLine}
+                              onPlaceSelect={(place) => {
+                                if (place?.coordinates) setNewAddressCoords(place.coordinates);
+                                if (place?.city) setNewAddressCity(place.city);
+                                if (place?.state) setNewAddressState(place.state);
+                              }}
+                              placeholder="House number, street, area or landmark"
+                              className="w-full rounded-xl border border-zinc-200 bg-white p-2.5 text-xs outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingAddress || !newAddressLine.trim() || !newAddressCoords}
+                              onClick={handleSaveInlineAddress}
+                              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-orange-600 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
+                            >
+                              {savingAddress ? <Loader2 size={14} className="animate-spin" /> : null}
+                              Save Delivery Address
+                            </button>
+                          </div>
+                        ) : (
                           <select
                             value={addressId}
                             onChange={(e) => setAddressId(e.target.value)}
@@ -1069,10 +1280,6 @@ export default function GoShopPage() {
                               </option>
                             ))}
                           </select>
-                        ) : (
-                          <Link href="/profile/address" className="mt-2 inline-block text-xs font-extrabold text-orange-600 underline">
-                            Add a saved delivery address →
-                          </Link>
                         )}
                         <textarea
                           rows={2}

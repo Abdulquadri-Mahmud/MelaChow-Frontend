@@ -1,117 +1,822 @@
 "use client";
 
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, LoaderCircle, MapPin, Package, ShieldCheck } from "lucide-react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Box,
+  Camera,
+  Check,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Info,
+  Loader2,
+  LocateFixed,
+  MapPin,
+  Scale,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
+  Wallet,
+  X,
+} from "lucide-react";
 import { goApi } from "@/lib/api/go";
+import { useUserStorage } from "@/app/hooks/useUserStorage";
+import {
+  getDeliveryPosition,
+  reverseGeocodeWithOpenStreetMap,
+  searchOpenStreetMapAddress,
+} from "@/app/lib/deliveryGeolocation";
 
-const money = (kobo) => `₦${(Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
-const emptyPlace = { address: "", latitude: "", longitude: "", landmark: "", city: "" };
+const naira = (kobo) => `₦${Math.round(Number(kobo || 0) / 100).toLocaleString()}`;
+const SIZE_PRESETS = {
+  small: { label: "Small", lengthCm: 25, widthCm: 20, heightCm: 15 },
+  medium: { label: "Medium", lengthCm: 45, widthCm: 35, heightCm: 25 },
+  large: { label: "Large", lengthCm: 70, widthCm: 50, heightCm: 40 },
+};
 
-export default function SendPage() {
+export default function GoSendPage() {
+  const router = useRouter();
+  const { user: profileUser } = useUserStorage();
+  const [step, setStep] = useState("form");
   const [policy, setPolicy] = useState(null);
-  const [pickup, setPickup] = useState(emptyPlace);
-  const [destination, setDestination] = useState(emptyPlace);
-  const [senderName, setSenderName] = useState("");
-  const [senderPhone, setSenderPhone] = useState("");
-  const [recipientName, setRecipientName] = useState("");
-  const [recipientPhone, setRecipientPhone] = useState("");
-  const [parcelDescription, setParcelDescription] = useState("");
-  const [parcelSize, setParcelSize] = useState("small");
-  const [weightGrams, setWeightGrams] = useState("");
-  const [dimensions, setDimensions] = useState({ lengthCm: "", widthCm: "", heightCm: "" });
-  const [pickupInstructions, setPickupInstructions] = useState("");
-  const [deliveryInstructions, setDeliveryInstructions] = useState("");
-  const [specialHandling, setSpecialHandling] = useState("");
-  const [image, setImage] = useState("");
-  const [accepted, setAccepted] = useState(false);
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [walletKobo, setWalletKobo] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState("paystack");
+  const [pickupMatches, setPickupMatches] = useState([]);
+  const [destMatches, setDestMatches] = useState([]);
+  const [searchingSide, setSearchingSide] = useState("");
+  const [locatingSide, setLocatingSide] = useState("");
+  const pickupTimerRef = useRef(null);
+  const destTimerRef = useRef(null);
+
+  const defaultSavedAddress = useMemo(() => {
+    const list = Array.isArray(profileUser?.addresses) ? profileUser.addresses : [];
+    const preferred = list.find((a) => a.isDefault) || list[0];
+    if (!preferred) return null;
+    const lat = preferred.coordinates?.lat ?? preferred.latitude;
+    const lng = preferred.coordinates?.lng ?? preferred.longitude;
+    if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return null;
+    return {
+      addressLine: preferred.addressLine || preferred.address || "",
+      lat: String(lat),
+      lng: String(lng),
+    };
+  }, [profileUser]);
+  const [form, setForm] = useState({
+    pickupAddress: "",
+    pickupLat: "",
+    pickupLng: "",
+    senderName: "",
+    senderPhone: "",
+    pickupInstructions: "",
+    destinationAddress: "",
+    destinationLat: "",
+    destinationLng: "",
+    recipientName: "",
+    recipientPhone: "",
+    deliveryInstructions: "",
+    parcelDescription: "",
+    image: "",
+    weightKg: "1",
+    parcelSize: "small",
+    lengthCm: 25,
+    widthCm: 20,
+    heightCm: 15,
+    specialHandling: "",
+    acceptRestrictions: false,
+  });
   const [quote, setQuote] = useState(null);
-  const [order, setOrder] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => { goApi.sendPolicy().then((result) => setPolicy(result.policy)).catch((err) => setError(err?.response?.data?.message || "Parcel rules are temporarily unavailable.")); }, []);
+  useEffect(() => {
+    goApi.sendPolicy().then((res) => setPolicy(res.policy)).catch(() => null);
+    goApi.myWallet().then((res) => {
+      const bal = res?.balance ?? res?.data?.balance ?? res?.wallet?.balance;
+      if (bal != null && Number.isFinite(Number(bal))) setWalletKobo(Number(bal));
+    }).catch(() => null);
+  }, []);
 
-  const payload = useMemo(() => ({
-    senderName, senderPhone, recipientName, recipientPhone, pickup, destination, parcelDescription,
-    parcelSize, weightGrams: Number(weightGrams), dimensions: Object.fromEntries(Object.entries(dimensions).map(([key, value]) => [key, Number(value)])),
-    pickupInstructions, deliveryInstructions, specialHandling, image,
-    acceptRestrictions: accepted, restrictionsPolicyVersion: policy?.policyVersion || "",
-  }), [senderName, senderPhone, recipientName, recipientPhone, pickup, destination, parcelDescription, parcelSize, weightGrams, dimensions, pickupInstructions, deliveryInstructions, specialHandling, image, accepted, policy]);
-
-  const useCurrentLocation = () => {
-    if (!navigator.geolocation) { setError("This device cannot provide a location. Enter the coordinates manually."); return; }
-    setBusy(true); setError("");
-    navigator.geolocation.getCurrentPosition(({ coords }) => {
-      setPickup((current) => ({ ...current, latitude: coords.latitude.toFixed(6), longitude: coords.longitude.toFixed(6) }));
-      setBusy(false);
-    }, () => { setError("We couldn’t read your location. Enter the pickup coordinates manually."); setBusy(false); }, { enableHighAccuracy: true, timeout: 12000 });
-  };
-
-  const requestQuote = async (event) => {
-    event.preventDefault(); setBusy(true); setError(""); setQuote(null); setOrder(null);
-    try { const result = await goApi.quoteSend(payload); setQuote(result.quote); }
-    catch (err) { setError(err?.response?.data?.message || "We couldn’t calculate a Send quote."); }
-    finally { setBusy(false); }
-  };
-
-  const createOrder = async () => {
-    setBusy(true); setError("");
-    try { const result = await goApi.createSendOrder(payload); setOrder(result.order); }
-    catch (err) { setError(err?.response?.data?.message || "We couldn’t create your Send request."); }
-    finally { setBusy(false); }
-  };
-
-  const pay = async () => {
-    if (!order?.id) return;
-    setBusy(true); setError("");
+  const searchAddress = async (side, overrideQuery = null) => {
+    const query = (overrideQuery != null ? overrideQuery : side === "pickup" ? form.pickupAddress : form.destinationAddress) || "";
+    if (query.trim().length < 3) {
+      if (side === "pickup") setPickupMatches([]);
+      else setDestMatches([]);
+      return;
+    }
+    setSearchingSide(side);
+    if (overrideQuery == null) setError("");
     try {
-      const result = await goApi.initializeSendPayment(order.id);
-      if (result.payment?.authorizationUrl) window.location.assign(result.payment.authorizationUrl);
-      else if (result.payment?.paid) window.location.assign(`/go/orders/${order.id}?type=send`);
-      else throw new Error("Payment authorization was not returned.");
-    } catch (err) { setError(err?.response?.data?.message || err.message || "Payment could not be started."); }
-    finally { setBusy(false); }
+      const results = await searchOpenStreetMapAddress(query.trim());
+      if (side === "pickup") setPickupMatches(results);
+      else setDestMatches(results);
+      if (!results.length && overrideQuery == null) {
+        setError(`Could not find "${query}". Add a street/area or tap the GPS pin.`);
+      }
+    } catch {
+      if (overrideQuery == null) {
+        setError("Address search is temporarily unavailable. Use the GPS pin button or try a clearer street name.");
+      }
+    } finally {
+      setSearchingSide("");
+    }
   };
 
-  const place = (value, setValue, key, next) => setValue((current) => ({ ...current, [key]: next }));
-  const input = (label, value, onChange, props = {}) => <label className="block"><span className="text-xs font-semibold text-[#606960]">{label}</span><input value={value} onChange={onChange} className="mt-1.5 h-11 w-full rounded-xl border border-[#e8e7e0] bg-white px-3 text-sm outline-none focus:border-[#e66d11]" {...props} /></label>;
+  const handleDynamicAddressInput = (side, value) => {
+    if (side === "pickup") {
+      setForm((f) => ({ ...f, pickupAddress: value, pickupLat: "", pickupLng: "" }));
+      if (pickupTimerRef.current) clearTimeout(pickupTimerRef.current);
+      if (value.trim().length < 3) {
+        setPickupMatches([]);
+        return;
+      }
+      pickupTimerRef.current = setTimeout(() => {
+        searchAddress("pickup", value);
+      }, 450);
+    } else {
+      setForm((f) => ({ ...f, destinationAddress: value, destinationLat: "", destinationLng: "" }));
+      if (destTimerRef.current) clearTimeout(destTimerRef.current);
+      if (value.trim().length < 3) {
+        setDestMatches([]);
+        return;
+      }
+      destTimerRef.current = setTimeout(() => {
+        searchAddress("destination", value);
+      }, 450);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (pickupTimerRef.current) clearTimeout(pickupTimerRef.current);
+      if (destTimerRef.current) clearTimeout(destTimerRef.current);
+    };
+  }, []);
+
+  const useGps = async (side) => {
+    setLocatingSide(side);
+    setError("");
+    try {
+      const { coords } = await getDeliveryPosition();
+      const lat = Number(coords.latitude.toFixed(6));
+      const lng = Number(coords.longitude.toFixed(6));
+      let resolvedLine = "";
+      try {
+        const resolved = await reverseGeocodeWithOpenStreetMap({ lat, lng });
+        resolvedLine = resolved?.addressLine || "";
+      } catch {}
+      if (side === "pickup") {
+        setPickupMatches([]);
+        setForm((f) => ({
+          ...f,
+          pickupLat: String(lat),
+          pickupLng: String(lng),
+          pickupAddress: resolvedLine || f.pickupAddress || `Current Location (${lat}, ${lng})`,
+        }));
+      } else {
+        setDestMatches([]);
+        setForm((f) => ({
+          ...f,
+          destinationLat: String(lat),
+          destinationLng: String(lng),
+          destinationAddress: resolvedLine || f.destinationAddress || `Pinned Location (${lat}, ${lng})`,
+        }));
+      }
+    } catch (err) {
+      setError(err?.message || "Could not read your GPS coordinates. Please allow location access or search the address.");
+    } finally {
+      setLocatingSide("");
+    }
+  };
+
+  const handlePhoto = (file) => {
+    if (!file) return;
+    if (file.size > 1_500_000) {
+      setError("Parcel photo must be under 1.5MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setForm((f) => ({ ...f, image: String(reader.result || "") }));
+    reader.readAsDataURL(file);
+  };
+
+  const selectSize = (sizeKey) => {
+    const preset = SIZE_PRESETS[sizeKey] || SIZE_PRESETS.small;
+    setForm((f) => ({ ...f, parcelSize: sizeKey, lengthCm: preset.lengthCm, widthCm: preset.widthCm, heightCm: preset.heightCm }));
+  };
+
+  const buildPayload = () => ({
+    pickup: { address: form.pickupAddress.trim(), latitude: Number(form.pickupLat), longitude: Number(form.pickupLng) },
+    destination: { address: form.destinationAddress.trim(), latitude: Number(form.destinationLat), longitude: Number(form.destinationLng) },
+    senderName: form.senderName.trim(),
+    senderPhone: form.senderPhone.trim(),
+    pickupInstructions: form.pickupInstructions.trim(),
+    recipientName: form.recipientName.trim(),
+    recipientPhone: form.recipientPhone.trim(),
+    deliveryInstructions: form.deliveryInstructions.trim(),
+    parcelDescription: form.parcelDescription.trim(),
+    image: form.image || null,
+    weightGrams: Math.max(1, Math.round(Number(form.weightKg || 1) * 1000)),
+    parcelSize: form.parcelSize,
+    dimensions: { lengthCm: Number(form.lengthCm), widthCm: Number(form.widthCm), heightCm: Number(form.heightCm) },
+    specialHandling: form.specialHandling.trim(),
+    restrictionsPolicyVersion: policy?.policyVersion || "1",
+    acceptRestrictions: form.acceptRestrictions,
+  });
+
+  const requestQuote = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (!form.pickupLat || !form.pickupLng) {
+      setError("Please select a pickup address suggestion or tap the GPS icon to pin pickup coordinates.");
+      return;
+    }
+    if (!form.destinationLat || !form.destinationLng) {
+      setError("Please select a delivery address suggestion or tap the GPS icon to pin delivery coordinates.");
+      return;
+    }
+    if (!form.acceptRestrictions) {
+      setError("Please confirm your parcel complies with MelaChow Go's parcel policy.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await goApi.quoteSend(buildPayload());
+      setQuote(res.quote);
+      setStep("quote");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not calculate a delivery quote.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const proceedToPayment = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const created = await goApi.createSendOrder(buildPayload());
+      const orderId = created.order?.id;
+      if (!orderId) throw new Error("Send order could not be created.");
+      const pay = await goApi.initializeSendPayment(orderId, { paymentMethod });
+      if (pay.payment?.authorizationUrl) {
+        window.location.href = pay.payment.authorizationUrl;
+        return;
+      }
+      if (pay.payment?.paid) {
+        router.push(`/go/orders/${orderId}?type=send`);
+      }
+    } catch (err) {
+      if ([401, 403].includes(Number(err?.response?.status))) {
+        router.push("/auth/signin?redirect=/go/send");
+        return;
+      }
+      setError(err.response?.data?.message || err.message || "Could not start payment.");
+      setBusy(false);
+    }
+  };
 
   return (
-    <main className="min-h-screen bg-white pb-24 text-[#171923]"><div className="mx-auto max-w-5xl px-4 pt-4 sm:px-8 sm:pt-6">
-      <header className="flex items-center justify-between border-b border-[#f2eee9] pb-3">
-        <Link href="/go" className="flex items-center gap-3 text-left"><span className="grid h-11 w-11 place-items-center rounded-full bg-[#fff1e3] text-[#f45b0b]"><ArrowLeft size={20} /></span><span><span className="block text-sm font-bold text-[#74300e]">MelaChow Go</span><span className="block text-2xl font-extrabold leading-7">Send</span></span></Link>
-        <Link href="/go/orders" aria-label="View Go orders" className="grid h-11 w-11 place-items-center rounded-full bg-[#fff1e3] text-[#f45b0b]"><Package size={21} /></Link>
+    <main className="min-h-screen bg-zinc-50 pb-28 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+        <div className="mx-auto flex max-w-lg items-center justify-between px-3 py-2.5">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => (step === "quote" ? setStep("form") : router.push("/home"))}
+              className="grid h-8 w-8 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-[#FFE3CC] dark:bg-zinc-800 dark:text-zinc-100"
+              aria-label="Back"
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <div>
+              <p className="text-[10px] font-bold text-[#FF6B00]">MelaChow Go</p>
+              <h1 className="text-base font-extrabold leading-tight">Send</h1>
+            </div>
+          </div>
+          <Link
+            href="/go/orders"
+            className="grid h-8 w-8 place-items-center rounded-full bg-[#FF6B00] text-white shadow-sm"
+            aria-label="My Go Orders"
+          >
+            <ShoppingBag size={15} />
+          </Link>
+        </div>
       </header>
-      <section className="relative isolate mt-4 min-h-[210px] overflow-hidden rounded-[28px] bg-[#fff0df] sm:min-h-[290px]">
-        <img src="/go/send-hero.jpg" alt="MelaChow rider carrying a parcel" className="absolute inset-y-0 right-0 -z-20 h-full w-[62%] object-cover object-center sm:w-[58%]" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#fff0df] via-[#fff0df]/95 to-transparent" />
-        <div className="flex min-h-[210px] max-w-[58%] flex-col justify-center px-5 py-6 sm:min-h-[290px] sm:max-w-[55%] sm:px-9">
-          <p className="text-[11px] font-black uppercase tracking-[.16em] text-[#74300e]">MelaChow Go · Send</p>
-          <h1 className="mt-2 text-3xl font-black leading-[1.05] text-[#74300e] sm:text-5xl">Send anything <span className="text-[#f45b0b]">anywhere.</span></h1>
-          <p className="mt-3 text-xs leading-5 text-[#68351e] sm:text-sm">Fast, safe and reliable delivery across your city.</p>
-          <ul className="mt-3 space-y-1 text-[11px] font-semibold text-[#38322d] sm:text-sm"><li>✓ Track your delivery</li><li>✓ Safe handling</li><li>✓ Quote before you pay</li></ul>
+
+      <div className="mx-auto max-w-lg px-3 pt-3">
+        {error && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError("")}><X size={14} /></button>
+          </div>
+        )}
+
+        {step === "form" ? (
+          <form onSubmit={requestQuote} className="space-y-4">
+            {/* Hero Banner with real /go/send-hero.jpg artwork */}
+            <section className="relative isolate overflow-hidden rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="absolute inset-y-0 right-0 -z-20 w-[52%]">
+                <Image src="/go/send-hero.jpg" alt="Send Anything Anywhere" fill priority sizes="(max-width: 640px) 55vw, 320px" className="object-cover object-center" />
+              </div>
+              <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white via-white/95 to-transparent dark:from-zinc-900 dark:via-zinc-900/92 dark:to-transparent" />
+              <div className="max-w-[60%]">
+                <h2 className="text-lg font-extrabold leading-tight text-zinc-900 dark:text-white sm:text-2xl">
+                  Send Anything <span className="text-[#FF6B00]">Anywhere!</span>
+                </h2>
+                <p className="mt-1 text-[11px] font-medium text-[#6B4423] dark:text-zinc-300">
+                  From one location to another, with ease.
+                </p>
+                <div className="mt-2 h-1 w-16 rounded-full bg-[#FF6B00]" />
+              </div>
+            </section>
+
+            {/* Pickup Information */}
+            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <MapPin size={20} className="mt-0.5 shrink-0 text-orange-600" />
+                  <div>
+                    <h3 className="text-sm font-extrabold">Pickup Information</h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">Start typing a street/area or tap the GPS pin.</p>
+                  </div>
+                </div>
+                {defaultSavedAddress && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickupMatches([]);
+                      setForm((f) => ({
+                        ...f,
+                        pickupAddress: defaultSavedAddress.addressLine,
+                        pickupLat: defaultSavedAddress.lat,
+                        pickupLng: defaultSavedAddress.lng,
+                      }));
+                    }}
+                    className="shrink-0 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-[10px] font-bold text-orange-700 hover:bg-orange-100 dark:border-orange-900/50 dark:bg-orange-950/40 dark:text-orange-300"
+                  >
+                    Use Saved
+                  </button>
+                )}
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <input
+                  required
+                  value={form.pickupAddress}
+                  onChange={(e) => handleDynamicAddressInput("pickup", e.target.value)}
+                  placeholder="Type pickup street or area..."
+                  className="h-11 min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm outline-none focus:border-orange-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800"
+                />
+                <button
+                  type="button"
+                  onClick={() => searchAddress("pickup")}
+                  className="flex h-11 shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-700 hover:border-orange-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                >
+                  {searchingSide === "pickup" ? <Loader2 size={15} className="animate-spin text-orange-600" /> : "Find"}
+                </button>
+                <button
+                  type="button"
+                  disabled={locatingSide === "pickup"}
+                  onClick={() => useGps("pickup")}
+                  title="Use current GPS"
+                  aria-label="Use current GPS for pickup"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 hover:border-orange-400 hover:text-orange-600 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                >
+                  {locatingSide === "pickup" ? <Loader2 size={17} className="animate-spin text-orange-600" /> : <LocateFixed size={18} />}
+                </button>
+              </div>
+              {pickupMatches.length > 0 && (
+                <div className="mt-2 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md dark:border-zinc-700 dark:bg-zinc-800">
+                  {pickupMatches.map((m, idx) => (
+                    <button
+                      type="button"
+                      key={idx}
+                      onClick={() => {
+                        setForm((f) => ({ ...f, pickupAddress: m.addressLine, pickupLat: String(m.coordinates.lat), pickupLng: String(m.coordinates.lng) }));
+                        setPickupMatches([]);
+                      }}
+                      className="flex w-full items-start gap-2 border-b border-zinc-100 px-3.5 py-2.5 text-left text-xs font-medium text-zinc-700 last:border-0 hover:bg-orange-50/60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      <MapPin size={13} className="mt-0.5 shrink-0 text-orange-500" />
+                      <span>{m.addressLine}</span>
+                    </button>
+                  ))}
+                  <p className="bg-zinc-50 px-3.5 py-1 text-[10px] text-zinc-400 dark:bg-zinc-900">Results via OpenStreetMap</p>
+                </div>
+              )}
+              {form.pickupLat && <p className="mt-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">✓ Pickup coordinates pinned</p>}
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input required value={form.senderName} onChange={(e) => setForm((f) => ({ ...f, senderName: e.target.value }))} placeholder="Sender's name *" className="h-10 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs outline-none focus:border-orange-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800" />
+                <input required value={form.senderPhone} onChange={(e) => setForm((f) => ({ ...f, senderPhone: e.target.value }))} placeholder="Sender's phone *" className="h-10 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs outline-none focus:border-orange-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800" />
+              </div>
+              <input value={form.pickupInstructions} onChange={(e) => setForm((f) => ({ ...f, pickupInstructions: e.target.value }))} placeholder="Pickup instructions (optional)" className="mt-2 h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs outline-none focus:border-orange-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800" />
+            </section>
+
+            {/* Delivery Information */}
+            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <MapPin size={20} className="mt-0.5 shrink-0 text-red-600" />
+                  <div>
+                    <h3 className="text-sm font-extrabold">Delivery Information</h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">Start typing a street/area or tap the GPS pin.</p>
+                  </div>
+                </div>
+                {defaultSavedAddress && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDestMatches([]);
+                      setForm((f) => ({
+                        ...f,
+                        destinationAddress: defaultSavedAddress.addressLine,
+                        destinationLat: defaultSavedAddress.lat,
+                        destinationLng: defaultSavedAddress.lng,
+                      }));
+                    }}
+                    className="shrink-0 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-[10px] font-bold text-orange-700 hover:bg-orange-100 dark:border-orange-900/50 dark:bg-orange-950/40 dark:text-orange-300"
+                  >
+                    Use Saved
+                  </button>
+                )}
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <input
+                  required
+                  value={form.destinationAddress}
+                  onChange={(e) => handleDynamicAddressInput("destination", e.target.value)}
+                  placeholder="Type delivery street or area..."
+                  className="h-11 min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm outline-none focus:border-orange-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800"
+                />
+                <button
+                  type="button"
+                  onClick={() => searchAddress("destination")}
+                  className="flex h-11 shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-700 hover:border-orange-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                >
+                  {searchingSide === "destination" ? <Loader2 size={15} className="animate-spin text-orange-600" /> : "Find"}
+                </button>
+                <button
+                  type="button"
+                  disabled={locatingSide === "destination"}
+                  onClick={() => useGps("destination")}
+                  title="Use current GPS"
+                  aria-label="Use current GPS for delivery"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 hover:border-orange-400 hover:text-orange-600 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                >
+                  {locatingSide === "destination" ? <Loader2 size={17} className="animate-spin text-orange-600" /> : <LocateFixed size={18} />}
+                </button>
+              </div>
+              {destMatches.length > 0 && (
+                <div className="mt-2 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md dark:border-zinc-700 dark:bg-zinc-800">
+                  {destMatches.map((m, idx) => (
+                    <button
+                      type="button"
+                      key={idx}
+                      onClick={() => {
+                        setForm((f) => ({ ...f, destinationAddress: m.addressLine, destinationLat: String(m.coordinates.lat), destinationLng: String(m.coordinates.lng) }));
+                        setDestMatches([]);
+                      }}
+                      className="flex w-full items-start gap-2 border-b border-zinc-100 px-3.5 py-2.5 text-left text-xs font-medium text-zinc-700 last:border-0 hover:bg-orange-50/60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      <MapPin size={13} className="mt-0.5 shrink-0 text-red-500" />
+                      <span>{m.addressLine}</span>
+                    </button>
+                  ))}
+                  <p className="bg-zinc-50 px-3.5 py-1 text-[10px] text-zinc-400 dark:bg-zinc-900">Results via OpenStreetMap</p>
+                </div>
+              )}
+              {form.destinationLat && <p className="mt-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">✓ Delivery destination pinned</p>}
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input required value={form.recipientName} onChange={(e) => setForm((f) => ({ ...f, recipientName: e.target.value }))} placeholder="Recipient's name *" className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800" />
+                <input required value={form.recipientPhone} onChange={(e) => setForm((f) => ({ ...f, recipientPhone: e.target.value }))} placeholder="Recipient's phone *" className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800" />
+              </div>
+              <input value={form.deliveryInstructions} onChange={(e) => setForm((f) => ({ ...f, deliveryInstructions: e.target.value }))} placeholder="Delivery instructions (optional)" className="mt-2 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800" />
+            </section>
+
+            {/* Parcel Details */}
+            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-start gap-2.5">
+                <Box size={22} className="mt-0.5 shrink-0 text-zinc-900 dark:text-orange-300" />
+                <div>
+                  <h3 className="text-sm font-extrabold">Parcel Details</h3>
+                  <p className="text-xs text-[#6B4423]/75 dark:text-zinc-400">Tell us about your parcel</p>
+                </div>
+              </div>
+              <div className="mt-3 flex gap-2.5">
+                <textarea
+                  required
+                  rows={2}
+                  value={form.parcelDescription}
+                  onChange={(e) => setForm((f) => ({ ...f, parcelDescription: e.target.value }))}
+                  placeholder="e.g. Documents, electronics, clothes..."
+                  className="flex-1 rounded-2xl border border-zinc-200 bg-white p-3 text-xs outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800"
+                />
+                <label className="flex h-20 w-24 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border-2 border-dashed border-zinc-200 bg-white text-[11px] font-bold dark:border-zinc-700 dark:bg-zinc-800">
+                  {form.image ? (
+                    <img src={form.image} alt="Parcel" className="h-full w-full object-cover" />
+                  ) : (
+                    <>
+                      <Camera size={18} />
+                      <span>Add Photo</span>
+                    </>
+                  )}
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handlePhoto(e.target.files?.[0])} />
+                </label>
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
+                  <Scale size={16} className="mx-auto" />
+                  <p className="mt-1 text-[10px] font-bold text-[#6B4423] dark:text-zinc-300">Est. Weight (kg)</p>
+                  <input required type="number" step="0.1" min="0.1" value={form.weightKg} onChange={(e) => setForm((f) => ({ ...f, weightKg: e.target.value }))} className="mt-1 w-full rounded-lg bg-white py-1 text-center text-xs font-extrabold outline-none dark:bg-zinc-900" />
+                </div>
+                <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
+                  <Box size={16} className="mx-auto" />
+                  <p className="mt-1 text-[10px] font-bold text-[#6B4423] dark:text-zinc-300">Parcel Size</p>
+                  <select value={form.parcelSize} onChange={(e) => selectSize(e.target.value)} className="mt-1 w-full rounded-lg bg-white py-1 text-center text-xs font-extrabold outline-none dark:bg-zinc-900">
+                    <option value="small">Small</option>
+                    <option value="medium">Medium</option>
+                    <option value="large">Large</option>
+                  </select>
+                </div>
+                <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
+                  <Info size={16} className="mx-auto" />
+                  <p className="mt-1 text-[10px] font-bold text-[#6B4423] dark:text-zinc-300">Handling</p>
+                  <input value={form.specialHandling} onChange={(e) => setForm((f) => ({ ...f, specialHandling: e.target.value }))} placeholder="Fragile..." className="mt-1 w-full rounded-lg bg-white px-1 py-1 text-center text-xs outline-none dark:bg-zinc-900" />
+                </div>
+              </div>
+            </section>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-zinc-200 bg-[#FFF5E6] p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+              <input type="checkbox" checked={form.acceptRestrictions} onChange={(e) => setForm((f) => ({ ...f, acceptRestrictions: e.target.checked }))} className="mt-0.5 h-4 w-4 accent-[#FF6B00]" />
+              <span>
+                Only permitted items are allowed. I confirm this parcel complies with our{" "}
+                <button type="button" onClick={(e) => { e.preventDefault(); setPolicyOpen(true); }} className="font-extrabold text-[#FF6B00] underline">
+                  parcel policy
+                </button>.
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] text-sm font-extrabold text-white shadow-lg shadow-[#FF6B00]/25 transition hover:bg-[#e55f00] disabled:opacity-50"
+            >
+              {busy ? <Loader2 size={18} className="animate-spin" /> : null}
+              Get Delivery Quote <ArrowRight size={17} />
+            </button>
+          </form>
+        ) : (
+          <div className="space-y-4">
+            {/* Quote Hero with real /go/send-quote-hero.jpg artwork */}
+            <section className="relative isolate overflow-hidden rounded-[24px] border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="absolute inset-y-0 right-0 -z-20 w-[52%]">
+                <Image src="/go/send-quote-hero.jpg" alt="Your Delivery Quote" fill priority sizes="(max-width: 640px) 55vw, 320px" className="object-cover object-center" />
+              </div>
+              <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white via-white/95 to-transparent dark:from-zinc-900 dark:via-zinc-900/92 dark:to-transparent" />
+              <div className="max-w-[60%]">
+                <h2 className="text-xl font-extrabold leading-tight text-zinc-900 dark:text-white sm:text-3xl">
+                  Your Delivery <span className="text-[#FF6B00]">Quote</span>
+                </h2>
+                <p className="mt-1.5 text-xs font-medium text-[#6B4423] dark:text-zinc-300">
+                  Fast, affordable and reliable delivery.
+                </p>
+                <div className="mt-2.5 h-1 w-20 rounded-full bg-[#FF6B00]" />
+              </div>
+            </section>
+
+            <section className="divide-y divide-[#FFE5D0] rounded-[22px] border border-zinc-200 bg-white p-4 shadow-sm dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-start gap-3 pb-3">
+                <MapPin size={20} className="mt-0.5 shrink-0 text-[#FF6B00]" />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold">Pickup Location</p>
+                  <p className="mt-0.5 text-xs font-semibold">{form.pickupAddress}</p>
+                  <p className="mt-0.5 text-[11px] text-[#6B4423]/75 dark:text-zinc-400">Sender: {form.senderName} · {form.senderPhone}</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 pt-3">
+                <MapPin size={20} className="mt-0.5 shrink-0 text-red-600" />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold">Delivery Destination</p>
+                  <p className="mt-0.5 text-xs font-semibold">{form.destinationAddress}</p>
+                  <p className="mt-0.5 text-[11px] text-[#6B4423]/75 dark:text-zinc-400">Recipient: {form.recipientName} · {form.recipientPhone}</p>
+                </div>
+              </div>
+            </section>
+
+            <section className="overflow-hidden rounded-[22px] border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center gap-2 border-b border-zinc-200 bg-zinc-100 px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/70">
+                <Box size={16} className="text-[#FF6B00]" />
+                <h3 className="text-xs font-extrabold">Parcel Details</h3>
+              </div>
+              <div className="flex items-center gap-3.5 p-4">
+                <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white shadow-sm dark:bg-zinc-800">
+                  {form.image ? <img src={form.image} alt="Parcel" className="h-full w-full object-cover" /> : <Box size={28} className="text-[#FFA500]" />}
+                </div>
+                <div className="text-xs">
+                  <p className="font-extrabold">Parcel Description</p>
+                  <p className="text-[#6B4423] dark:text-zinc-300">{form.parcelDescription}</p>
+                  <p className="mt-1 text-[11px] text-[#6B4423]/80 dark:text-zinc-400">
+                    Estimated Weight: {form.weightKg} kg · Size: {SIZE_PRESETS[form.parcelSize]?.label || form.parcelSize}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-[22px] border-2 border-zinc-200 bg-white p-4 shadow-sm dark:border-orange-900/50 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3">
+                <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-zinc-100 text-[#FF6B00] dark:bg-zinc-800">
+                  <Truck size={26} />
+                </div>
+                <div className="text-center">
+                  <p className="text-xs font-bold text-[#6B4423] dark:text-zinc-400">Delivery Quote</p>
+                  <p className="text-3xl font-black tracking-tight">{naira(quote?.totalKobo)}</p>
+                </div>
+                <div className="rounded-2xl bg-zinc-100 px-3 py-2 text-center dark:bg-zinc-800">
+                  <Clock size={14} className="mx-auto text-[#FF6B00]" />
+                  <p className="mt-0.5 text-[10px] font-bold text-[#6B4423] dark:text-zinc-400">Est. Delivery</p>
+                  <p className="text-[11px] font-extrabold">30 to 45 min</p>
+                </div>
+              </div>
+              <p className="mt-3 text-center text-[11px] font-semibold text-[#6B4423]/80 dark:text-zinc-400">
+                Includes: Base Fee ({naira(quote?.breakdown?.baseFeeKobo)}) + Distance Fee ({naira(quote?.breakdown?.distanceChargeKobo)}) + Service Fee ({naira(quote?.serviceFeeKobo)})
+              </p>
+            </section>
+
+            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <p className="flex items-center gap-1.5 text-xs font-extrabold">
+                <AlertCircle size={15} className="text-[#FF6B00]" /> Important Information
+              </p>
+              <ul className="mt-2.5 space-y-2 text-xs text-[#6B4423] dark:text-zinc-300">
+                <li className="flex items-center gap-2"><CheckCircle2 size={15} className="shrink-0 text-[#FF6B00]" /> Ensure the parcel contains no prohibited items.</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={15} className="shrink-0 text-[#FF6B00]" /> A valid pickup code will be provided after a rider is assigned.</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={15} className="shrink-0 text-[#FF6B00]" /> Track your delivery in real-time and confirm handover with your delivery code.</li>
+              </ul>
+            </section>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("paystack")}
+                className={`flex items-center gap-2 rounded-2xl border p-3 text-left text-xs font-bold transition ${paymentMethod === "paystack" ? "border-[#FF6B00] bg-zinc-100 dark:bg-orange-950/40" : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+                  }`}
+              >
+                <CreditCard size={16} className="text-[#FF6B00]" />
+                <div>
+                  <p>Paystack</p>
+                  <p className="text-[10px] font-normal opacity-75">Card / Transfer</p>
+                </div>
+                {paymentMethod === "paystack" && <Check size={14} className="ml-auto text-[#FF6B00]" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("wallet")}
+                className={`flex items-center gap-2 rounded-2xl border p-3 text-left text-xs font-bold transition ${paymentMethod === "wallet" ? "border-[#FF6B00] bg-zinc-100 dark:bg-orange-950/40" : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+                  }`}
+              >
+                <Wallet size={16} className="text-[#FF6B00]" />
+                <div>
+                  <p>Wallet</p>
+                  <p className="text-[10px] font-normal opacity-75">{walletKobo != null ? naira(walletKobo) : "MelaChow Wallet"}</p>
+                </div>
+                {paymentMethod === "wallet" && <Check size={14} className="ml-auto text-[#FF6B00]" />}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={proceedToPayment}
+              className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] text-sm font-extrabold text-white shadow-lg shadow-[#FF6B00]/25 transition hover:bg-[#e55f00] disabled:opacity-50"
+            >
+              {busy ? <Loader2 size={18} className="animate-spin" /> : <Wallet size={17} />}
+              Proceed to Payment <ArrowRight size={17} />
+            </button>
+
+            <p className="flex items-center justify-center gap-1.5 text-center text-[11px] font-medium text-[#6B4423]/75 dark:text-zinc-400">
+              <ShieldCheck size={14} /> Your payment is secure and protected
+            </p>
+          </div>
+        )}
+      </div>
+
+      {policyOpen && (
+        <div className="fixed inset-0 z-[999] flex flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+          {/* Sticky Top Bar with Exit Icon */}
+          <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+            <div>
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF6B00]">MelaChow Go Send</p>
+              <h3 className="text-sm font-extrabold sm:text-base">Parcel Delivery Policy &amp; Terms of Service</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPolicyOpen(false)}
+              aria-label="Close parcel policy"
+              className="grid h-9 w-9 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-[#FF6B00] hover:text-white dark:bg-zinc-800 dark:text-zinc-100"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          {/* Scrollable Policy Body */}
+          <div className="flex-1 overflow-y-auto px-4 py-4">
+            <div className="mx-auto max-w-2xl space-y-3.5 text-xs leading-relaxed text-[#6B4423] dark:text-zinc-300">
+              <p className="rounded-2xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                By creating a Send request and completing payment, you agree to MelaChow&apos;s Parcel Delivery Policy. MelaChow may refuse, suspend, or cancel any request that presents a safety, legal, or operational concern.
+              </p>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+                <h4 className="text-xs font-extrabold text-zinc-900 dark:text-white">1. Weight &amp; Size Requirements</h4>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                  <li>Maximum weight: <strong>{policy?.maximumWeightGrams ? `${(policy.maximumWeightGrams / 1000).toFixed(0)} kg` : "30 kg"} per parcel</strong>.</li>
+                  <li>Must be securely packaged and suitable for handling by an individual rider (excessively bulky or awkward parcels may be declined even under 30 kg).</li>
+                  <li>Estimated weight, size, and contents must be declared honestly at booking.</li>
+                </ul>
+              </section>
+
+              <section className="rounded-2xl border border-red-200 bg-red-50/60 p-3.5 dark:border-red-900/50 dark:bg-red-950/20">
+                <h4 className="text-xs font-extrabold text-red-700 dark:text-red-300">2. Prohibited Items (Never Accepted)</h4>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                  <li><strong>Illegal goods:</strong> Illegal drugs, controlled substances, stolen or unlawful counterfeit goods, or anything prohibited under Nigerian law.</li>
+                  <li><strong>Weapons &amp; hazards:</strong> Firearms, ammunition, explosives, fireworks, weapons, flammable liquids, toxic/corrosive/hazardous chemicals, and radioactive materials.</li>
+                  <li><strong>Other prohibited items:</strong> Cash/currency, live animals or insects, human remains, infectious/biological materials, and perishables requiring specialised refrigeration.</li>
+                  {Array.isArray(policy?.prohibitedItems) && policy.prohibitedItems.length > 0 && (
+                    <li><strong>System list:</strong> {policy.prohibitedItems.join(", ")}.</li>
+                  )}
+                </ul>
+              </section>
+
+              <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5 dark:border-amber-900/50 dark:bg-amber-950/20">
+                <h4 className="text-xs font-extrabold text-amber-800 dark:text-amber-300">3. Restricted Items (Manual Review Required)</h4>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                  <li><strong>Medicines &amp; pharmaceuticals:</strong> Prescription or special storage medications (MelaChow does not guarantee temperature controlled transport).</li>
+                  <li><strong>Fragile / high value electronics:</strong> Laptops, phones, tablets, cameras, monitors, and delicate devices (value must be declared; standard fees do not include full value insurance).</li>
+                  <li><strong>Special handling:</strong> Fragile glassware, ceramics, or perishables. Explicit approval is required before handing over to a rider.</li>
+                </ul>
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+                <h4 className="text-xs font-extrabold text-zinc-900 dark:text-white">4. Customer Responsibilities &amp; Packaging</h4>
+                <p className="mt-1">
+                  Provide accurate pickup and delivery addresses, valid sender &amp; recipient phone numbers, honest declarations, and protective leak proof packaging. Ensure sender and recipient are available. Customers are responsible for damage from inadequate packaging or false declarations.
+                </p>
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+                <h4 className="text-xs font-extrabold text-zinc-900 dark:text-white">5. Pricing, Payments &amp; Verification Codes</h4>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                  <li>Quotes cover base, distance, and service charges and are paid upfront before dispatch. Never make unofficial payments to riders.</li>
+                  <li><strong>Pickup Code:</strong> Provided to the sender to confirm handover to the assigned rider.</li>
+                  <li><strong>Delivery Code:</strong> Separate 6 digit code shared by the recipient <em>only after</em> receiving the parcel. Never share codes with strangers.</li>
+                </ul>
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+                <h4 className="text-xs font-extrabold text-zinc-900 dark:text-white">6. Failed Pickups, Failed Deliveries &amp; Cancellations</h4>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                  <li>Failed pickups or deliveries (unavailable sender or recipient, wrong address, prohibited or unsafe parcel) are logged and referred to Operations &amp; Finance for reattempt, return, or refund review.</li>
+                  <li>Refunds are not automatic and depend on delivery stage and costs incurred. Cancellations before rider assignment are eligible for refund; post collection returns may attract return charges.</li>
+                </ul>
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+                <h4 className="text-xs font-extrabold text-zinc-900 dark:text-white">7. Inspection, Complaints, Privacy &amp; Conduct</h4>
+                <p className="mt-1">
+                  MelaChow reserves the right to verify or refuse unsafe or misdeclared parcels and has zero tolerance for fraud or abuse. Delivery times are estimates. Report damage or loss promptly to MelaChow Support with your order reference and photos. Personal info is used strictly for delivery fulfilment and support.
+                </p>
+                <p className="mt-2 text-[11px] font-bold text-[#FF6B00]">MelaChow Go Send · Good Food, Delivered. Powered by SamkaTech.</p>
+              </section>
+            </div>
+          </div>
+
+          {/* Sticky Bottom Accept Bar */}
+          <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="mx-auto flex max-w-2xl gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPolicyOpen(false)}
+                className="h-11 rounded-full border border-zinc-200 px-5 text-xs font-extrabold text-zinc-900 dark:border-zinc-700 dark:text-zinc-200"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => { setForm((f) => ({ ...f, acceptRestrictions: true })); setPolicyOpen(false); }}
+                className="h-11 flex-1 rounded-full bg-[#FF6B00] text-xs font-extrabold text-white shadow-md shadow-[#FF6B00]/25 transition hover:bg-[#e55f00]"
+              >
+                I Understand &amp; Accept Policy
+              </button>
+            </div>
+          </div>
         </div>
-      </section>
-      {error && <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {policy && !policy.pricingEnabled && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Send pricing is being configured. You can review parcel restrictions, but quotes are temporarily unavailable.</div>}
-      <form onSubmit={requestQuote} className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_310px]">
-        <div className="space-y-5">
-          <section className="rounded-[26px] border border-[#ffe5d0] bg-[#fff8f2] p-5 sm:p-6"><h2 className="flex items-center gap-2 text-lg font-extrabold"><MapPin size={20} className="text-[#f45b0b]" /> Pickup and delivery information</h2><p className="mt-1 text-sm text-[#68351e]">Set the collection address and delivery destination.</p>
-            <div className="mt-5 grid gap-5 md:grid-cols-2">{[["Pickup", pickup, setPickup], ["Destination", destination, setDestination]].map(([title, value, setValue]) => <div key={title} className="space-y-3"><h3 className="text-sm font-bold">{title}</h3>{input("Address", value.address, (e) => place(value, setValue, "address", e.target.value), { required: true, maxLength: 500, placeholder: "Street, area, city" })}<div className="grid grid-cols-2 gap-3">{input("Latitude", value.latitude, (e) => place(value, setValue, "latitude", e.target.value), { required: true, type: "number", step: "any", min: -90, max: 90 })}{input("Longitude", value.longitude, (e) => place(value, setValue, "longitude", e.target.value), { required: true, type: "number", step: "any", min: -180, max: 180 })}</div>{input("Landmark (optional)", value.landmark, (e) => place(value, setValue, "landmark", e.target.value), { maxLength: 200 })}{input("City (optional)", value.city, (e) => place(value, setValue, "city", e.target.value), { maxLength: 120 })}{title === "Pickup" && <button type="button" onClick={useCurrentLocation} className="text-xs font-bold text-[#e66d11]">Use my current coordinates</button>}</div>)}</div>
-          </section>
-          <section className="rounded-[26px] border border-[#ffe5d0] bg-[#fff8f2] p-5 sm:p-6"><h2 className="flex items-center gap-2 text-lg font-extrabold"><Package size={20} className="text-[#a44a16]" /> Parcel details</h2><p className="mt-1 text-sm text-[#68351e]">Tell us about your parcel.</p><div className="mt-4 grid gap-4 sm:grid-cols-2">{input("What are you sending?", parcelDescription, (e) => setParcelDescription(e.target.value), { required: true, maxLength: 1000, placeholder: "Describe the item clearly" })}<label className="block"><span className="text-xs font-semibold text-[#606960]">Parcel size</span><select value={parcelSize} onChange={(e) => setParcelSize(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-[#e8e7e0] bg-white px-3 text-sm"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>{input("Estimated weight (grams)", weightGrams, (e) => setWeightGrams(e.target.value), { required: true, type: "number", min: 1, max: policy?.maximumWeightGrams || 30000 })}{input("Parcel photo URL (optional)", image, (e) => setImage(e.target.value), { maxLength: 2000, placeholder: "Optional photo link" })}{input("Length (cm)", dimensions.lengthCm, (e) => setDimensions({ ...dimensions, lengthCm: e.target.value }), { required: true, type: "number", min: 1, max: 200 })}{input("Width (cm)", dimensions.widthCm, (e) => setDimensions({ ...dimensions, widthCm: e.target.value }), { required: true, type: "number", min: 1, max: 200 })}{input("Height (cm)", dimensions.heightCm, (e) => setDimensions({ ...dimensions, heightCm: e.target.value }), { required: true, type: "number", min: 1, max: 200 })}{input("Handling instructions", specialHandling, (e) => setSpecialHandling(e.target.value), { maxLength: 1000, placeholder: "Fragile, keep upright…" })}</div></section>
-        </div>
-        <aside className="h-fit rounded-[26px] border border-[#ffe5d0] bg-[#fff8f2] p-5 lg:sticky lg:top-5">
-          <div className="grid h-11 w-11 place-items-center rounded-full bg-[#fff0dc] text-[#e66d11]"><ShieldCheck size={22} /></div><h2 className="mt-4 font-extrabold">Parcel rules</h2><p className="mt-2 text-xs leading-5 text-[#68716a]">Some goods cannot be carried. We may decline restricted items after review.</p>
-          <div className="mt-3 space-y-2 rounded-xl bg-[#f8f7f3] p-3 text-xs text-[#68716a]"><p className="font-semibold">Prohibited items</p>{policy?.prohibitedItems?.length ? <ul className="list-disc space-y-1 pl-4">{policy.prohibitedItems.map((item) => <li key={item}>{item}</li>)}</ul> : <p>Prohibited item rules are being configured. Contact support if you are unsure what is allowed.</p>}{policy?.restrictedItems?.length > 0 && <><p className="pt-2 font-semibold">Restricted items require review</p><p>{policy.restrictedItems.join(", ")}</p></>}</div>
-          <label className="mt-4 flex items-start gap-2 text-xs leading-5"><input checked={accepted} onChange={(e) => setAccepted(e.target.checked)} type="checkbox" required className="mt-0.5 accent-[#257644]" /><span>I confirm this parcel follows the restrictions shown above.</span></label>
-          <button type="submit" disabled={busy || !policy?.pricingEnabled} className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#257644] text-sm font-bold text-white disabled:opacity-50">{busy && !quote ? <LoaderCircle className="animate-spin" size={17} /> : <>Get delivery quote <ArrowRight size={16} /></>}</button>
-          {quote && <div className="mt-4 overflow-hidden rounded-2xl border border-[#f45b0b] bg-white"><div className="relative h-28"><img src="/go/send-quote-hero.jpg" alt="MelaChow delivery rider" className="absolute inset-0 h-full w-full object-cover object-right"/><div className="absolute inset-0 bg-gradient-to-r from-white via-white/90 to-transparent"/><div className="absolute inset-y-0 left-4 flex flex-col justify-center"><span className="text-xs font-bold text-[#74300e]">Your delivery</span><strong className="text-xl font-black text-[#f45b0b]">Quote</strong></div></div><div className="p-4"><div className="flex items-end justify-between gap-3"><div><p className="text-xs font-semibold text-[#74300e]">Estimated total</p><strong className="text-3xl font-black text-[#74300e]">{money(quote.totalKobo)}</strong></div><p className="text-right text-[10px] text-[#777]">Distance estimate<br/>{(quote.distanceMeters / 1000).toFixed(1)} km</p></div><div className="mt-3 space-y-1 border-t border-[#f0e5da] pt-3 text-sm"><div className="flex justify-between"><span>Delivery</span><b>{money(quote.deliveryFeeKobo)}</b></div><div className="flex justify-between"><span>Service</span><b>{money(quote.serviceFeeKobo)}</b></div></div><button type="button" onClick={createOrder} disabled={busy} className="mt-4 h-12 w-full rounded-full bg-[#f45b0b] text-sm font-bold text-white">{busy ? "Saving request…" : "Continue to payment →"}</button></div></div>}
-          {order && <div className="mt-4 rounded-xl border border-[#d7e8da] p-3 text-xs text-[#356347]">Request {order.orderReference} is ready for payment.<button type="button" onClick={pay} className="mt-3 h-10 w-full rounded-lg bg-[#18281f] font-bold text-white">{busy ? "Opening payment…" : `Pay ${money(order.quotedTotal)}`}</button></div>}
-          <p className="mt-3 text-[11px] leading-4 text-[#858d86]">Your quote uses geographic distance, parcel size and the current Send pricing policy.</p>
-        </aside>
-      </form>
-    </div></main>
+      )}
+    </main>
   );
 }
