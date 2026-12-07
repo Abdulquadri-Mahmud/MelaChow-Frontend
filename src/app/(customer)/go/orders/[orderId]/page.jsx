@@ -137,7 +137,7 @@ export default function GoOrderDetailPage() {
   };
 
   const handleRespondApproval = async (approvalId, decision) => {
-    setBusy(approvalId);
+    setBusy(`${approvalId}:${decision}`);
     setError("");
     try {
       const result = await goApi.respondApproval(approvalId, decision);
@@ -150,7 +150,9 @@ export default function GoOrderDetailPage() {
       toast.success(msg);
       await load();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not submit your decision.");
+      const msg = err.response?.data?.message || "Could not submit your decision.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy("");
     }
@@ -746,19 +748,33 @@ export default function GoOrderDetailPage() {
                         <div className="mt-3 flex gap-2">
                           <button
                             type="button"
-                            disabled={busy === a.id}
+                            disabled={busy === `${a.id}:approved` || busy === `${a.id}:rejected`}
                             onClick={() => handleRespondApproval(a.id, "approved")}
-                            className="flex-1 rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-orange-700 disabled:opacity-50"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-orange-700 disabled:opacity-50"
                           >
-                            {topUpNeeded > 0 ? `Approve & Pay ${naira(topUpNeeded)}` : "Yes, Approve"}
+                            {busy === `${a.id}:approved` ? (
+                              <>
+                                <Loader2 size={14} className="animate-spin" />
+                                <span>{topUpNeeded > 0 ? "Preparing Payment..." : "Approving..."}</span>
+                              </>
+                            ) : (
+                              <span>{topUpNeeded > 0 ? `Approve & Pay ${naira(topUpNeeded)}` : "Yes, Approve"}</span>
+                            )}
                           </button>
                           <button
                             type="button"
-                            disabled={busy === a.id}
+                            disabled={busy === `${a.id}:approved` || busy === `${a.id}:rejected`}
                             onClick={() => handleRespondApproval(a.id, "rejected")}
-                            className="rounded-xl border border-zinc-200 px-4 py-2.5 text-xs font-bold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 px-4 py-2.5 text-xs font-bold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200"
                           >
-                            No, Reject
+                            {busy === `${a.id}:rejected` ? (
+                              <>
+                                <Loader2 size={14} className="animate-spin" />
+                                <span>Rejecting...</span>
+                              </>
+                            ) : (
+                              <span>No, Reject</span>
+                            )}
                           </button>
                         </div>
                       </div>
