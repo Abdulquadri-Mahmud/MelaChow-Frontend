@@ -907,57 +907,75 @@ export default function GoOrderDetailPage() {
             )}
 
             {/* Shopping Items / Parcel Route Card */}
-            {type === "shop" ? (
-              <section className="rounded-2xl border border-zinc-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="flex items-center gap-2">
-                  <ShoppingBag size={16} className="text-orange-600" />
-                  <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
-                    Order Items ({order.items?.length || 0})
-                  </h2>
-                </div>
-                <div className="mt-3 divide-y divide-zinc-100 dark:divide-zinc-800">
-                  {(order.items || []).map((item) => {
-                    const isRejected = item.productSnapshot?.customerRejected === true;
-                    const qty = safeQty(item.purchasedQuantity ?? item.requestedQuantity);
-                    const estTotal = isRejected
-                      ? 0
-                      : item.actualTotal != null
-                        ? Number(item.actualTotal)
-                        : item.estimatedUnitPrice != null
-                          ? Number(item.estimatedUnitPrice) * (qty || 1)
-                          : null;
-                    return (
-                      <div key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-xs first:pt-0 last:pb-0">
-                        <div className="min-w-0">
-                          <p className={`font-bold ${isRejected ? "text-zinc-400 line-through" : "text-zinc-900 dark:text-white"}`}>
-                            {safeQty(item.requestedQuantity)}× {item.itemName}
-                            {item.itemType === "CUSTOM_REQUEST" && (
-                              <span className="ml-1.5 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
-                                Custom
-                              </span>
-                            )}
-                          </p>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            {isRejected ? (
-                              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
-                                Rejected by you · Skipped (Refunded to wallet)
-                              </span>
-                            ) : (
-                              <span className="text-[11px] capitalize text-zinc-500 dark:text-zinc-400">
-                                {formatStatus(item.availabilityStatus || "available")}
-                              </span>
-                            )}
+            {type === "shop" ? (() => {
+              const rejectedItemsList = (order.items || []).filter(
+                (item) =>
+                  item.productSnapshot?.customerRejected === true ||
+                  (order.approvals || []).some((a) => a.shoppingOrderItemId === item.id && a.customerDecision === "rejected")
+              );
+              const rejectedIds = new Set(rejectedItemsList.map((it) => it.id));
+              return (
+                <section className="rounded-2xl border border-zinc-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="flex items-center gap-2">
+                    <ShoppingBag size={16} className="text-orange-600" />
+                    <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                      Order Items ({order.items?.length || 0})
+                    </h2>
+                  </div>
+
+                  {rejectedItemsList.length > 0 && !isCancelled && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                      <p className="font-bold">Skipped Item Refund Notice</p>
+                      <p className="mt-0.5">
+                        You rejected <strong>{rejectedItemsList.map((i) => i.itemName).join(", ")}</strong>. Your shopper will skip {rejectedItemsList.length === 1 ? "it" : "them"} and purchase your remaining items, and the money for the skipped item{rejectedItemsList.length === 1 ? "" : "s"} will be automatically refunded to your MelaChow Wallet once shopping is complete.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="mt-3 divide-y divide-zinc-100 dark:divide-zinc-800">
+                    {(order.items || []).map((item) => {
+                      const isRejected = rejectedIds.has(item.id);
+                      const qty = safeQty(item.purchasedQuantity ?? item.requestedQuantity);
+                      const estTotal = isRejected
+                        ? 0
+                        : item.actualTotal != null
+                          ? Number(item.actualTotal)
+                          : item.estimatedUnitPrice != null
+                            ? Number(item.estimatedUnitPrice) * (qty || 1)
+                            : null;
+                      return (
+                        <div key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-xs first:pt-0 last:pb-0">
+                          <div className="min-w-0">
+                            <p className={`font-bold ${isRejected ? "text-zinc-400 line-through" : "text-zinc-900 dark:text-white"}`}>
+                              {safeQty(item.requestedQuantity)}× {item.itemName}
+                              {item.itemType === "CUSTOM_REQUEST" && (
+                                <span className="ml-1.5 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
+                                  Custom
+                                </span>
+                              )}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              {isRejected ? (
+                                <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                                  Rejected by you · Skipped (Refunded to wallet)
+                                </span>
+                              ) : (
+                                <span className="text-[11px] capitalize text-zinc-500 dark:text-zinc-400">
+                                  {formatStatus(item.availabilityStatus || "available")}
+                                </span>
+                              )}
+                            </div>
                           </div>
+                          <span className={`shrink-0 font-bold tabular-nums ${isRejected ? "text-zinc-400" : "text-zinc-900 dark:text-white"}`}>
+                            {estTotal != null ? naira(estTotal) : "Custom"}
+                          </span>
                         </div>
-                        <span className={`shrink-0 font-bold tabular-nums ${isRejected ? "text-zinc-400" : "text-zinc-900 dark:text-white"}`}>
-                          {estTotal != null ? naira(estTotal) : "Custom"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ) : (
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })() : (
               <section className="space-y-3 rounded-2xl border border-zinc-200/90 bg-white p-5 text-xs shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="flex items-center gap-2">
                   <Package size={16} className="text-orange-600" />
