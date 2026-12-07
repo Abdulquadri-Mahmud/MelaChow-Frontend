@@ -31,6 +31,7 @@ function CheckoutContent() {
   const { cart, clearCart, removeRestaurantFromCart } = useCart();
   const { user: userData, isLoading: isUserLoading } = useUserStorage();
   const [loadingInit, setLoadingInit] = useState(false);
+  const submittingRef = useRef(false);
   const [notes, setNotes] = useState({}); // notes per restaurant
   const { baseUrl } = useApi();
   const [isMounted, setIsMounted] = useState(false);
@@ -420,6 +421,7 @@ function CheckoutContent() {
   };
 
   const handleInitializePayment = async () => {
+    if (submittingRef.current) return;
     if (platformConfigStatus !== "ready") {
       toast.error("Checkout fees are still loading. Please retry before paying.");
       return;
@@ -434,7 +436,7 @@ function CheckoutContent() {
       return;
     }
 
-
+    submittingRef.current = true;
     setLoadingInit(true);
 
     try {
@@ -588,6 +590,7 @@ function CheckoutContent() {
       }
     } catch (err) {
       console.error("Order Creation Error:", err);
+      setRedirectingPayment(null);
 
       // Set error for display
       let errorMessage = "Failed to initialize payment";
@@ -637,6 +640,7 @@ function CheckoutContent() {
         failure_reason_category: failureCategory,
       });
     } finally {
+      submittingRef.current = false;
       setLoadingInit(false);
     }
   };

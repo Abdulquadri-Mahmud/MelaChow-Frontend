@@ -98,8 +98,9 @@ for (const file of sourceFiles) {
   };
   if (payments[relative]) {
     const [variable, kind] = payments[relative];
+    source = source.replace(/^("use client";\s*)/, '$1\nimport { openPayment as __melachowOpenPayment } from "@/mobile/payment";\n');
     source = replaceRequired(source, "window.location.href = " + variable + ".authorization_url;",
-      'await (await import("@/mobile/payment")).openPayment(' + variable + ', "' + kind + '");', relative);
+      'await __melachowOpenPayment(' + variable + ', "' + kind + '");', relative);
   }
   // Keep notification links and external role links inside the controlled navigation handler.
   source = source.replace(/window\.location\.href\s*=\s*([^;\n]+);/g, "window.__melachowNavigate($1);");

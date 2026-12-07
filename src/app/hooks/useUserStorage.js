@@ -84,6 +84,10 @@ export const useUserStorage = () => {
         await Promise.all(keys.filter((k) => k.includes("-dynamic")).map((k) => caches.delete(k)));
       } catch {}
     }
+    // Clear logout transition flag BEFORE leaving so pressing Android back on
+    // /auth/signin never lands on a permanently stuck "Signing out..." screen.
+    sessionStorage.removeItem("melachow_logout_transition");
+    window.dispatchEvent(new Event("customer:logout-end"));
     window.location.replace(
       process.env.NEXT_PUBLIC_MOBILE_BUILD === "true" ? "/auth/signin/" : "/auth/signin"
     );

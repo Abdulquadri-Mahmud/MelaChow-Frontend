@@ -16,8 +16,9 @@ function configure(instance) {
   return instance;
 }
 const create = axios.create.bind(axios);
-const mobileAxios = configure(create({ baseURL: origin }));
+const mobileAxios = configure(create({ baseURL: origin, timeout: 25000 }));
 mobileAxios.create = (config = {}) => configure(create({
+  timeout: 25000,
   ...config,
   baseURL: config.baseURL ? resolveApiUrl(config.baseURL, origin) : origin,
 }));

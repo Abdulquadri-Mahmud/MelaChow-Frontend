@@ -3,6 +3,7 @@ export const detailRoutes = [
   { path: "/combo-details", parameter: "comboId", client: "ComboDetailsClient" },
   { path: "/restaurants", parameter: "vendorId", client: "RestaurantClient" },
   { path: "/track-orders", parameter: "orderId" },
+  { path: "/go/orders", parameter: "orderId" },
   { path: "/get-help/tickets", parameter: "ticketId" },
 ];
 const website = "https://www.melachow.com";

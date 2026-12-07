@@ -169,7 +169,13 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIncomingCallIntent(intent);
-        handleDeepLinkIntent(intent);
+        // When the WebView is already live (warm resume from Paystack Custom Tab),
+        // Capacitor's super.onNewIntent() dispatches appUrlOpen directly to NativeRuntime
+        // for instant SPA navigation with zero WebView reload / zero splash flash.
+        // Only force loadUrl on a cold start before the first page has committed.
+        if (!initialWebPageVisible) {
+            handleDeepLinkIntent(intent);
+        }
     }
 
     private void handleDeepLinkIntent(Intent intent) {

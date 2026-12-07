@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect } from "react";
 import { useRouter } from "./navigation";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
@@ -15,7 +15,6 @@ if (typeof window !== "undefined") {
 
 export default function NativeRuntime({ children }) {
   const router = useRouter();
-  const [pending, setPending] = useState(null);
 
   useEffect(() => {
     installTransport();
@@ -30,23 +29,19 @@ export default function NativeRuntime({ children }) {
       if (!payment) localStorage.removeItem(pendingPaymentKey);
       return payment;
     };
-    const readPending = () => {
-      verificationStarted = false;
-      setPending(getPending());
-    };
     const clearPending = (reference) => {
       const payment = getPending();
       if (!reference || !payment || payment.reference === String(reference)) {
         localStorage.removeItem(pendingPaymentKey);
-        setPending(null);
       }
+      verificationStarted = false;
+      leftForPayment = false;
     };
     const continuePayment = async () => {
       if (verificationStarted) return false;
       const payment = getPending();
       if (!payment) return false;
       verificationStarted = true;
-      setPending(null);
       try { await Browser.close(); } catch {}
       router.replace(payment.path);
       return true;
@@ -84,11 +79,9 @@ export default function NativeRuntime({ children }) {
     };
 
     document.addEventListener("click", click, true);
-    window.addEventListener("mobile:payment", readPending);
     window.addEventListener("blur", markPaymentBackgrounded);
     window.addEventListener("focus", resumePendingPayment);
     document.addEventListener("visibilitychange", resumePendingPayment);
-    readPending();
 
     const listen = async (source, name, fn) => {
       const handle = await source.addListener(name, fn);
@@ -100,7 +93,6 @@ export default function NativeRuntime({ children }) {
       if (isPaymentVerificationPath(path)) {
         verificationStarted = true;
         leftForPayment = false;
-        setPending(null);
         try { await Browser.close(); } catch {}
         router.replace(path);
       } else {
@@ -110,8 +102,15 @@ export default function NativeRuntime({ children }) {
 
     if (Capacitor.isNativePlatform()) {
       listen(App, "backButton", ({ canGoBack }) => {
+        const currentPath = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
+        // Never walk back into stale authenticated/logout history from auth screens
+        if (currentPath === "/auth/signin" || currentPath === "/auth/signup") {
+          sessionStorage.removeItem("melachow_logout_transition");
+          router.replace("/home/");
+          return;
+        }
         if (canGoBack) window.history.back();
-        else if (window.location.pathname !== "/home/") router.replace("/home/");
+        else if (currentPath !== "/home") router.replace("/home/");
         else App.minimizeApp();
       });
       listen(App, "appStateChange", ({ isActive }) => {
@@ -131,7 +130,6 @@ export default function NativeRuntime({ children }) {
       disposed = true;
       handles.forEach((handle) => handle.remove());
       document.removeEventListener("click", click, true);
-      window.removeEventListener("mobile:payment", readPending);
       window.removeEventListener("blur", markPaymentBackgrounded);
       window.removeEventListener("focus", resumePendingPayment);
       document.removeEventListener("visibilitychange", resumePendingPayment);
@@ -140,19 +138,10 @@ export default function NativeRuntime({ children }) {
     };
   }, [router]);
 
-  return <>
-    <NativePushRuntime role="user" />
-    <Suspense fallback={null}>{children}</Suspense>
-    {pending && <aside className="fixed bottom-24 left-4 right-4 z-[10002] rounded-xl bg-white text-zinc-900 p-4 shadow-xl border border-orange-200" aria-label="Pending payment">
-      <p className="text-sm mb-2">You have a payment awaiting confirmation.</p>
-      <button className="rounded-lg bg-orange-600 text-white px-4 py-2" onClick={() => {
-        setPending(null);
-        router.replace(pending.path);
-      }}>Verify payment</button>
-      <button className="ml-3 px-3 py-2" onClick={() => {
-        localStorage.removeItem(pendingPaymentKey);
-        setPending(null);
-      }}>Dismiss</button>
-    </aside>}
-  </>;
+  return (
+    <>
+      <NativePushRuntime role="user" />
+      <Suspense fallback={null}>{children}</Suspense>
+    </>
+  );
 }

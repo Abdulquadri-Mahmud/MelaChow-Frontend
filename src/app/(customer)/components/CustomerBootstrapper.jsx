@@ -55,10 +55,37 @@ export default function CustomerBootstrapper({ children }) {
     }, [isAuthenticated]);
 
     useEffect(() => {
-        const showLogoutState = () => setIsLoggingOut(true);
+        let safetyTimer = null;
+        const showLogoutState = () => {
+            setIsLoggingOut(true);
+            if (safetyTimer) clearTimeout(safetyTimer);
+            // Failsafe: never allow "Signing out..." to stay stuck forever
+            safetyTimer = setTimeout(() => {
+                try { sessionStorage.removeItem("melachow_logout_transition"); } catch {}
+                setIsLoggingOut(false);
+            }, 4000);
+        };
+        const clearLogoutState = () => {
+            if (safetyTimer) clearTimeout(safetyTimer);
+            try { sessionStorage.removeItem("melachow_logout_transition"); } catch {}
+            setIsLoggingOut(false);
+        };
         window.addEventListener("customer:logout-start", showLogoutState);
-        return () => window.removeEventListener("customer:logout-start", showLogoutState);
+        window.addEventListener("customer:logout-end", clearLogoutState);
+        return () => {
+            if (safetyTimer) clearTimeout(safetyTimer);
+            window.removeEventListener("customer:logout-start", showLogoutState);
+            window.removeEventListener("customer:logout-end", clearLogoutState);
+        };
     }, []);
+
+    // If a stale logout transition flag ever survives into a guest/public route
+    // (e.g. via Android back gesture), clear it immediately so the user is never trapped.
+    useEffect(() => {
+        if (!isLoggingOut && typeof window !== "undefined" && sessionStorage.getItem("melachow_logout_transition") === "1") {
+            sessionStorage.removeItem("melachow_logout_transition");
+        }
+    }, [pathname, isLoggingOut]);
 
     // ✅ Debug logging
     useEffect(() => {
@@ -138,10 +165,7 @@ export default function CustomerBootstrapper({ children }) {
     // Let the current page render its own skeletons while profile/data queries
     // retry and auto-recover once connectivity returns.
     const isProtectedRoute = !isGuestAllowedRoute && !isPaymentVerifyRoute && !isRestaurantRoute && !isFoodDetailsRoute;
-    const isLogoutTransition =
-        isLoggingOut ||
-        (typeof window !== "undefined" && sessionStorage.getItem("melachow_logout_transition") === "1");
-    if (isLogoutTransition) {
+    if (isLoggingOut) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-white dark:bg-zinc-950">
                 <div className="flex flex-col items-center gap-3">

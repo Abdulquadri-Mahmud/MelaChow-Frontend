@@ -1,18 +1,13 @@
 // Rendered in the exported HTML before the mobile React bundle hydrates.
-// Keep it visually identical to the customer splash during the handoff.
+// Keep this neutral (never splash artwork) so deep links like Paystack
+// /verify-payment returns never flash the startup splash screen.
+// Cold-start splash is handled natively by Android SplashScreen + RootPage.
 export default function StartupFallback() {
   return (
-    <div className="native-startup-splash" role="status" aria-label="Opening MelaChow">
-      <img
-        src="/melachow-vendor-splash-clean.png"
-        alt=""
-        fetchPriority="high"
-      />
-      <div className="native-startup-dots" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-    </div>
+    <div
+      className="fixed inset-0 bg-white dark:bg-zinc-950"
+      role="status"
+      aria-label="Loading MelaChow"
+    />
   );
 }
