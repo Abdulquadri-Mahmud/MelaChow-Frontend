@@ -50,7 +50,7 @@ const SHOP_STEPS = [
   { key: "confirmed", label: "Payment Confirmed", subtitle: "Your order has been received", description: "We've received your payment and queued your order at your nearest MelaChow Go hub.", icon: CheckCircle2 },
   { key: "assigned", label: "Shopper Assigned", subtitle: "A personal shopper has accepted your order", description: "Your personal shopper has been assigned and is getting ready to pick your items.", icon: ShoppingBag },
   { key: "shopping", label: "Shopping in Progress", subtitle: "Selecting your items at the hub", description: "Your personal shopper is hand-picking your fresh items right now.", icon: ShoppingBag },
-  { key: "awaiting_customer_approval", label: "Approval Check", subtitle: "Reviewing item updates", description: "Your shopper proposed a quick update on an item — please review below.", icon: AlertTriangle },
+  { key: "awaiting_customer_approval", label: "Approval Check", subtitle: "Reviewing item updates", description: "Your shopper proposed a quick update on an item. Please review below.", icon: AlertTriangle },
   { key: "shopping_complete", label: "Shopping Complete", subtitle: "Items packed and ready for rider", description: "Shopping is done and your order is packed for rider pickup.", icon: Package },
   { key: "rider_assigned", label: "Rider Assigned", subtitle: "A Samka rider is heading for pickup", description: "A delivery rider has been assigned and is heading to the hub to pick up your order.", icon: Bike },
   { key: "picked_up", label: "Picked Up", subtitle: "Rider has collected your items", description: "Your rider has picked up your order from the fulfilment hub.", icon: Bike },
@@ -732,12 +732,12 @@ export default function GoOrderDetailPage() {
                         >
                           {delta > 0 ? (
                             topUpNeeded > 0 ? (
-                              <>Extra to pay: <strong>+{naira(delta)}</strong> — tap <strong>Approve &amp; Pay {naira(topUpNeeded)}</strong> to continue, or tap <strong>No, Reject</strong> if you don&apos;t want it.</>
+                              <>Extra to pay: <strong>+{naira(delta)}</strong>. Tap <strong>Approve &amp; Pay {naira(topUpNeeded)}</strong> to continue, or tap <strong>No, Reject</strong> if you don&apos;t want it.</>
                             ) : (
-                              <>Price difference: <strong>+{naira(delta)}</strong> (covered by your current order budget — no extra payment needed).</>
+                              <>Price difference: <strong>+{naira(delta)}</strong> (covered by your current order budget, no extra payment needed).</>
                             )
                           ) : delta < 0 ? (
-                            <>You save <strong>{naira(Math.abs(delta))}</strong> — the extra money will be refunded to your MelaChow Wallet.</>
+                            <>You save <strong>{naira(Math.abs(delta))}</strong>. The extra money will be refunded to your MelaChow Wallet.</>
                           ) : (
                             <>No change to your total price.</>
                           )}
@@ -962,7 +962,7 @@ export default function GoOrderDetailPage() {
                       <span>Delivery Fee</span>
                       <span className="font-bold text-zinc-900 dark:text-white tabular-nums">{naira(order.deliveryFee)}</span>
                     </div>
-                    <div className="flex justify-between border-t border-dashed border-zinc-200 pt-2.5 text-sm font-extrabold dark:border-zinc-800">
+                    <div className="flex justify-between border-t border-zinc-200 pt-2.5 text-sm font-extrabold dark:border-zinc-800">
                       <span>{order.paymentStatus === "paid" ? "Total Paid" : "Total Payable"}</span>
                       <span className="text-orange-600 tabular-nums">
                         {naira(
@@ -983,7 +983,7 @@ export default function GoOrderDetailPage() {
                       <span>Service Fee</span>
                       <span className="font-bold text-zinc-900 dark:text-white tabular-nums">{naira(order.serviceFee)}</span>
                     </div>
-                    <div className="flex justify-between border-t border-dashed border-zinc-200 pt-2.5 text-sm font-extrabold dark:border-zinc-800">
+                    <div className="flex justify-between border-t border-zinc-200 pt-2.5 text-sm font-extrabold dark:border-zinc-800">
                       <span>Total</span>
                       <span className="text-orange-600 tabular-nums">{naira(order.quotedTotal)}</span>
                     </div>
