@@ -695,7 +695,7 @@ export default function OrderTracking() {
             </div>
 
             {/* Progress Track with Active Node */}
-            <div className="relative my-3 flex items-center">
+            <div className="relative my-4 flex items-center">
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                 <motion.div
                   initial={{ width: 0 }}
@@ -713,22 +713,25 @@ export default function OrderTracking() {
 
               {!isCancelled && (
                 <motion.div
-                  initial={{ left: "0%" }}
-                  animate={{ left: `${progressPercent}%` }}
+                  initial={{ left: "14px", x: "-50%", y: "-50%" }}
+                  animate={{
+                    left: `clamp(14px, ${progressPercent}%, calc(100% - 14px))`,
+                    x: "-50%",
+                    y: "-50%",
+                  }}
                   transition={{ duration: 0.7, ease: "easeOut" }}
-                  style={{ transform: "translate(-50%, -50%)" }}
-                  className={`absolute top-1/2 flex h-6 w-6 items-center justify-center rounded-full border-2 border-zinc-950 shadow-md ${
+                  className={`absolute top-1/2 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-zinc-950 shadow-md ${
                     isDelivered
                       ? "bg-emerald-500 text-white"
                       : "bg-orange-500 text-white"
                   }`}
                 >
                   {isDelivered ? (
-                    <Check size={12} strokeWidth={3} />
+                    <Check size={13} strokeWidth={3} />
                   ) : currentStepIndex >= 4 ? (
-                    <Bike size={12} strokeWidth={2.5} />
+                    <Bike size={14} strokeWidth={2.3} />
                   ) : (
-                    <span className="h-2 w-2 rounded-full bg-white" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-white" />
                   )}
                 </motion.div>
               )}
