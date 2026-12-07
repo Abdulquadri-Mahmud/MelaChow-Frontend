@@ -633,75 +633,132 @@ export default function GoOrderDetailPage() {
             {/* Pending Customer Approvals (Shop) */}
             {type === "shop" && (order.approvals || []).some((a) => a.customerDecision === "pending") && (
               <section className="space-y-3 rounded-2xl border-2 border-orange-400 bg-orange-50/70 p-4 shadow-xs dark:border-orange-500/40 dark:bg-orange-500/10">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle size={18} className="text-orange-600" />
-                  <h2 className="text-sm font-extrabold text-zinc-900 dark:text-white">
-                    Action Required: Approve Shopping Changes
-                  </h2>
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-orange-600 text-white">
+                    <AlertTriangle size={16} />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                      Your shopper needs your approval
+                    </h2>
+                    <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-300">
+                      Please review the market update below so your shopper can continue buying your items.
+                    </p>
+                  </div>
                 </div>
                 {(order.approvals || [])
                   .filter((a) => a.customerDecision === "pending")
                   .map((a) => {
-                    const prevTotal = Number(a.previousValue?.actualTotalKobo || 0);
-                    const nextTotal = Number(a.proposedValue?.actualTotalKobo || 0);
+                    const prevQty = safeQty(a.previousValue?.purchasedQuantity) || 1;
+                    const nextQty = safeQty(a.proposedValue?.purchasedQuantity) || 0;
+                    const prevUnit = Number(a.previousValue?.actualUnitPriceKobo || 0);
+                    const nextUnit = Number(a.proposedValue?.actualUnitPriceKobo || 0);
+                    const prevTotal =
+                      a.previousValue?.actualTotalKobo != null && Number(a.previousValue.actualTotalKobo) > 0
+                        ? Number(a.previousValue.actualTotalKobo)
+                        : Math.round(prevUnit * prevQty);
+                    const nextTotal =
+                      a.proposedValue?.actualTotalKobo != null
+                        ? Number(a.proposedValue.actualTotalKobo)
+                        : Math.round(nextUnit * nextQty);
                     const delta = nextTotal - prevTotal;
-                    const currentItemsTotal = (order.items || []).reduce(
-                      (sum, item) => sum + (item.id === a.shoppingOrderItemId ? nextTotal : Number(item.actualTotal || 0)),
-                      0
-                    );
+                    const currentItemsTotal = (order.items || []).reduce((sum, item) => {
+                      if (item.id === a.shoppingOrderItemId) return sum + nextTotal;
+                      const itemFallback =
+                        item.actualTotal != null
+                          ? Number(item.actualTotal)
+                          : Number(item.estimatedUnitPrice || 0) * (safeQty(item.requestedQuantity) || 1);
+                      return sum + itemFallback;
+                    }, 0);
                     const topUpNeeded = Math.max(0, currentItemsTotal - Number(order.authorisedShoppingBudget || 0));
+
+                    const plainSummary =
+                      a.approvalType === "price_change"
+                        ? delta > 0
+                          ? `The market price of ${a.previousValue?.itemName || "this item"} went up from ${naira(prevUnit)} to ${naira(nextUnit)} each (${naira(delta)} extra for ${nextQty}).`
+                          : `Good news! The market price of ${a.previousValue?.itemName || "this item"} dropped from ${naira(prevUnit)} to ${naira(nextUnit)} each.`
+                        : a.approvalType === "substitution"
+                          ? `Your shopper wants to replace "${a.previousValue?.itemName}" with "${a.proposedValue?.itemName}".`
+                          : a.approvalType === "unavailable_item"
+                            ? `"${a.previousValue?.itemName}" is currently out of stock at the market.`
+                            : `Your shopper updated the quantity of "${a.previousValue?.itemName}" from ${prevQty} to ${nextQty}.`;
+
                     return (
-                      <div key={a.id} className="rounded-xl border border-zinc-200 bg-white p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[10px] font-bold uppercase text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
-                            {formatStatus(a.approvalType)}
+                      <div key={a.id} className="rounded-xl border border-zinc-200 bg-white p-4 text-xs shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[10.5px] font-bold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
+                            {a.approvalType === "price_change"
+                              ? "Market Price Update"
+                              : a.approvalType === "substitution"
+                                ? "Item Replacement"
+                                : a.approvalType === "unavailable_item"
+                                  ? "Item Out of Stock"
+                                  : "Quantity Update"}
                           </span>
                           {a.expiryAt && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
-                              <Clock size={12} /> Expires {new Date(a.expiryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500">
+                              <Clock size={12} /> Reply before {new Date(a.expiryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                             </span>
                           )}
                         </div>
-                        <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                          <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-800">
-                            <p className="text-[10px] font-bold uppercase text-zinc-400">Original</p>
-                            <p className="font-bold text-zinc-900 dark:text-white">{a.previousValue?.itemName}</p>
-                            <p className="text-zinc-500">
-                              Qty {safeQty(a.previousValue?.purchasedQuantity)} · Unit {naira(a.previousValue?.actualUnitPriceKobo)}
+
+                        <p className="mt-2.5 text-xs font-semibold leading-relaxed text-zinc-800 dark:text-zinc-200">
+                          {plainSummary}
+                        </p>
+
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <div className="rounded-xl border border-zinc-100 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-800/70">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">What You Ordered</p>
+                            <p className="mt-0.5 text-xs font-extrabold text-zinc-900 dark:text-white">{a.previousValue?.itemName}</p>
+                            <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-300">
+                              {prevQty} × {naira(prevUnit)} = <strong>{naira(prevTotal)}</strong>
                             </p>
                           </div>
-                          <div className="rounded-xl bg-orange-50 p-2.5 dark:bg-orange-500/10">
-                            <p className="text-[10px] font-bold uppercase text-orange-600">Proposed</p>
-                            <p className="font-bold text-zinc-900 dark:text-white">{a.proposedValue?.itemName}</p>
-                            <p className="text-zinc-600 dark:text-zinc-300">
-                              Qty {safeQty(a.proposedValue?.purchasedQuantity)} · Unit {naira(a.proposedValue?.actualUnitPriceKobo)} (Total {naira(nextTotal)})
+                          <div className="rounded-xl border border-orange-200/80 bg-orange-50/70 p-3 dark:border-orange-500/25 dark:bg-orange-500/10">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600">New Market Price</p>
+                            <p className="mt-0.5 text-xs font-extrabold text-zinc-900 dark:text-white">{a.proposedValue?.itemName}</p>
+                            <p className="mt-0.5 text-[11px] text-zinc-700 dark:text-zinc-200">
+                              {nextQty} × {naira(nextUnit)} = <strong>{naira(nextTotal)}</strong>
                             </p>
                           </div>
                         </div>
-                        <p className="mt-2 font-bold text-zinc-900 dark:text-white">
-                          Financial impact: {delta >= 0 ? `+${naira(delta)}` : `-${naira(Math.abs(delta))}`}
-                        </p>
-                        {topUpNeeded > 0 && (
-                          <p className="mt-1 rounded-xl bg-amber-50 px-2.5 py-1.5 font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                            Approving this change requires an additional top-up payment of {naira(topUpNeeded)} via Paystack.
-                          </p>
-                        )}
+
+                        <div
+                          className={`mt-3 rounded-xl px-3 py-2 text-xs font-bold ${
+                            delta > 0
+                              ? "bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
+                              : "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                          }`}
+                        >
+                          {delta > 0 ? (
+                            topUpNeeded > 0 ? (
+                              <>Extra to pay: <strong>+{naira(delta)}</strong> — tap <strong>Approve &amp; Pay {naira(topUpNeeded)}</strong> to continue, or tap <strong>No, Reject</strong> if you don&apos;t want it.</>
+                            ) : (
+                              <>Price difference: <strong>+{naira(delta)}</strong> (covered by your current order budget — no extra payment needed).</>
+                            )
+                          ) : delta < 0 ? (
+                            <>You save <strong>{naira(Math.abs(delta))}</strong> — the extra money will be refunded to your MelaChow Wallet.</>
+                          ) : (
+                            <>No change to your total price.</>
+                          )}
+                        </div>
+
                         <div className="mt-3 flex gap-2">
                           <button
                             type="button"
                             disabled={busy === a.id}
                             onClick={() => handleRespondApproval(a.id, "approved")}
-                            className="flex-1 rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
+                            className="flex-1 rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-orange-700 disabled:opacity-50"
                           >
-                            {topUpNeeded > 0 ? `Approve & Pay ${naira(topUpNeeded)}` : "Approve Change"}
+                            {topUpNeeded > 0 ? `Approve & Pay ${naira(topUpNeeded)}` : "Yes, Approve"}
                           </button>
                           <button
                             type="button"
                             disabled={busy === a.id}
                             onClick={() => handleRespondApproval(a.id, "rejected")}
-                            className="rounded-xl border border-zinc-200 px-4 py-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200"
+                            className="rounded-xl border border-zinc-200 px-4 py-2.5 text-xs font-bold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200"
                           >
-                            Reject
+                            No, Reject
                           </button>
                         </div>
                       </div>
