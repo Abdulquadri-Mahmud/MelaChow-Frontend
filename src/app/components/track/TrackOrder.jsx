@@ -695,7 +695,7 @@ export default function OrderTracking() {
             </div>
 
             {/* Progress Track with Active Node */}
-            <div className="relative my-4 flex items-center">
+            <div className="relative my-2 flex h-8 items-center">
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                 <motion.div
                   initial={{ width: 0 }}
