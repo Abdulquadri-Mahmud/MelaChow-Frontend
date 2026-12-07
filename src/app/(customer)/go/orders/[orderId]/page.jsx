@@ -145,7 +145,11 @@ export default function GoOrderDetailPage() {
         window.location.href = result.payment.authorizationUrl;
         return;
       }
-      const msg = decision === "approved" ? "Change approved." : "Change rejected.";
+      const msg = result.orderCancelled
+        ? `Order closed (Action of Customer). Full payment (${naira(result.refundedKobo)}) has been refunded to your MelaChow Wallet.`
+        : decision === "approved"
+          ? "Change approved. Your shopper will continue."
+          : "Item rejected and skipped. Your shopper will buy your remaining items and this item will be refunded.";
       setNotice(msg);
       toast.success(msg);
       await load();
@@ -237,14 +241,19 @@ export default function GoOrderDetailPage() {
             ? "Rider En Route"
             : "Tracking Active";
 
+  const isActionOfCustomer = order?.deliveryAddress?.cancellationReason === "action_of_customer";
   const heroTitle = isCancelled
-    ? "Order Cancelled"
+    ? isActionOfCustomer
+      ? "Closed (Action of Customer)"
+      : "Order Cancelled"
     : isPendingPayment
       ? "Pending Payment"
       : currentStep.label;
 
   const heroDescription = isCancelled
-    ? "This order was cancelled. Any eligible payment is refunded automatically to your MelaChow wallet."
+    ? isActionOfCustomer
+      ? "You rejected all updated items on this order. Your full payment has been refunded to your MelaChow Wallet."
+      : "This order was cancelled. Any eligible payment is refunded automatically to your MelaChow wallet."
     : isPendingPayment
       ? "This order is awaiting Paystack confirmation. If you already paid, tap Verify Payment below."
       : currentStep.description;
@@ -674,6 +683,14 @@ export default function GoOrderDetailPage() {
                     }, 0);
                     const topUpNeeded = Math.max(0, currentItemsTotal - Number(order.authorisedShoppingBudget || 0));
 
+                    const otherBuyableCount = (order.items || []).filter((item) => {
+                      if (item.id === a.shoppingOrderItemId) return false;
+                      if (item.productSnapshot?.customerRejected === true) return false;
+                      if (item.availabilityStatus === "unavailable" && safeQty(item.purchasedQuantity) === 0) return false;
+                      return true;
+                    }).length;
+                    const willCancelOrder = otherBuyableCount === 0;
+
                     const plainSummary =
                       a.approvalType === "price_change"
                         ? delta > 0
@@ -734,7 +751,7 @@ export default function GoOrderDetailPage() {
                         >
                           {delta > 0 ? (
                             topUpNeeded > 0 ? (
-                              <>Extra to pay: <strong>+{naira(delta)}</strong>. Tap <strong>Approve &amp; Pay {naira(topUpNeeded)}</strong> to continue, or tap <strong>No, Reject</strong> if you don&apos;t want it.</>
+                              <>Extra to pay: <strong>+{naira(delta)}</strong>. Tap <strong>Approve &amp; Pay {naira(topUpNeeded)}</strong> to include this item, or reject it below.</>
                             ) : (
                               <>Price difference: <strong>+{naira(delta)}</strong> (covered by your current order budget, no extra payment needed).</>
                             )
@@ -744,6 +761,12 @@ export default function GoOrderDetailPage() {
                             <>No change to your total price.</>
                           )}
                         </div>
+
+                        <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                          {willCancelOrder
+                            ? "If you reject this item, the entire order will be closed (Action of Customer) and your full payment will be refunded to your MelaChow Wallet."
+                            : `If you reject this item, your shopper will skip it, buy your other ${otherBuyableCount} item${otherBuyableCount === 1 ? "" : "s"}, and refund this item's money to your wallet.`}
+                        </p>
 
                         <div className="mt-3 flex gap-2">
                           <button
@@ -765,7 +788,7 @@ export default function GoOrderDetailPage() {
                             type="button"
                             disabled={busy === `${a.id}:approved` || busy === `${a.id}:rejected`}
                             onClick={() => handleRespondApproval(a.id, "rejected")}
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 px-4 py-2.5 text-xs font-bold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 px-3.5 py-2.5 text-xs font-bold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200"
                           >
                             {busy === `${a.id}:rejected` ? (
                               <>
@@ -773,7 +796,7 @@ export default function GoOrderDetailPage() {
                                 <span>Rejecting...</span>
                               </>
                             ) : (
-                              <span>No, Reject</span>
+                              <span>{willCancelOrder ? "Reject & Full Refund" : "Reject & Skip Item"}</span>
                             )}
                           </button>
                         </div>
@@ -894,9 +917,11 @@ export default function GoOrderDetailPage() {
                 </div>
                 <div className="mt-3 divide-y divide-zinc-100 dark:divide-zinc-800">
                   {(order.items || []).map((item) => {
+                    const isRejected = item.productSnapshot?.customerRejected === true;
                     const qty = safeQty(item.purchasedQuantity ?? item.requestedQuantity);
-                    const estTotal =
-                      item.actualTotal != null
+                    const estTotal = isRejected
+                      ? 0
+                      : item.actualTotal != null
                         ? Number(item.actualTotal)
                         : item.estimatedUnitPrice != null
                           ? Number(item.estimatedUnitPrice) * (qty || 1)
@@ -904,19 +929,27 @@ export default function GoOrderDetailPage() {
                     return (
                       <div key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-xs first:pt-0 last:pb-0">
                         <div className="min-w-0">
-                          <p className="font-bold text-zinc-900 dark:text-white">
-                            {qty}× {item.itemName}
+                          <p className={`font-bold ${isRejected ? "text-zinc-400 line-through" : "text-zinc-900 dark:text-white"}`}>
+                            {safeQty(item.requestedQuantity)}× {item.itemName}
                             {item.itemType === "CUSTOM_REQUEST" && (
                               <span className="ml-1.5 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
                                 Custom
                               </span>
                             )}
                           </p>
-                          <p className="mt-0.5 text-[11px] capitalize text-zinc-500 dark:text-zinc-400">
-                            {formatStatus(item.availabilityStatus || "available")}
-                          </p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            {isRejected ? (
+                              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                                Rejected by you · Skipped (Refunded to wallet)
+                              </span>
+                            ) : (
+                              <span className="text-[11px] capitalize text-zinc-500 dark:text-zinc-400">
+                                {formatStatus(item.availabilityStatus || "available")}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <span className="shrink-0 font-bold text-zinc-900 dark:text-white tabular-nums">
+                        <span className={`shrink-0 font-bold tabular-nums ${isRejected ? "text-zinc-400" : "text-zinc-900 dark:text-white"}`}>
                           {estTotal != null ? naira(estTotal) : "Custom"}
                         </span>
                       </div>
