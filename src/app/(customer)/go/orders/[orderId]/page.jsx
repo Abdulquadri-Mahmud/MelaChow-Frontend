@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 import {
   AlertTriangle,
   ArrowLeft,
+  Bike,
+  Check,
   CheckCircle2,
   Clock,
   Copy,
@@ -16,8 +19,10 @@ import {
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
+  Store,
   Truck,
   X,
+  XCircle,
 } from "lucide-react";
 import { goApi } from "@/lib/api/go";
 
@@ -42,23 +47,23 @@ const safeQty = (v) => {
 };
 
 const SHOP_STEPS = [
-  { key: "confirmed", label: "Payment Confirmed", subtitle: "Your order has been received" },
-  { key: "assigned", label: "Shopper Assigned", subtitle: "A personal shopper has accepted your order" },
-  { key: "shopping", label: "Shopping in Progress", subtitle: "Selecting your items at the hub" },
-  { key: "awaiting_customer_approval", label: "Approval Check", subtitle: "Reviewing any item updates" },
-  { key: "shopping_complete", label: "Shopping Complete", subtitle: "Items packed and ready for rider" },
-  { key: "rider_assigned", label: "Rider Assigned", subtitle: "A Samka rider is heading for pickup" },
-  { key: "picked_up", label: "Picked Up", subtitle: "Rider has collected your items" },
-  { key: "in_transit", label: "Out for Delivery", subtitle: "On the way to your delivery address" },
-  { key: "delivered", label: "Delivered", subtitle: "Order completed" },
+  { key: "confirmed", label: "Payment Confirmed", subtitle: "Your order has been received", description: "We've received your payment and queued your order at your nearest MelaChow Go hub.", icon: CheckCircle2 },
+  { key: "assigned", label: "Shopper Assigned", subtitle: "A personal shopper has accepted your order", description: "Your personal shopper has been assigned and is getting ready to pick your items.", icon: ShoppingBag },
+  { key: "shopping", label: "Shopping in Progress", subtitle: "Selecting your items at the hub", description: "Your personal shopper is hand-picking your fresh items right now.", icon: ShoppingBag },
+  { key: "awaiting_customer_approval", label: "Approval Check", subtitle: "Reviewing item updates", description: "Your shopper proposed a quick update on an item — please review below.", icon: AlertTriangle },
+  { key: "shopping_complete", label: "Shopping Complete", subtitle: "Items packed and ready for rider", description: "Shopping is done and your order is packed for rider pickup.", icon: Package },
+  { key: "rider_assigned", label: "Rider Assigned", subtitle: "A Samka rider is heading for pickup", description: "A delivery rider has been assigned and is heading to the hub to pick up your order.", icon: Bike },
+  { key: "picked_up", label: "Picked Up", subtitle: "Rider has collected your items", description: "Your rider has picked up your order from the fulfilment hub.", icon: Bike },
+  { key: "in_transit", label: "Out for Delivery", subtitle: "On the way to your delivery address", description: "Your order is on the way! Keep your 6-digit delivery code ready.", icon: Truck },
+  { key: "delivered", label: "Delivered", subtitle: "Order completed", description: "Your MelaChow Go order has been delivered. Enjoy!", icon: CheckCircle2 },
 ];
 
 const SEND_STEPS = [
-  { key: "confirmed", label: "Payment Confirmed", subtitle: "Parcel request confirmed" },
-  { key: "rider_assigned", label: "Rider Assigned", subtitle: "Rider heading to pickup point" },
-  { key: "picked_up", label: "Parcel Picked Up", subtitle: "Rider verified pickup code" },
-  { key: "in_transit", label: "Out for Delivery", subtitle: "On the way to recipient" },
-  { key: "delivered", label: "Delivered", subtitle: "Parcel delivered safely" },
+  { key: "confirmed", label: "Payment Confirmed", subtitle: "Parcel request confirmed", description: "Your parcel request is confirmed and we are assigning a Samka rider.", icon: CheckCircle2 },
+  { key: "rider_assigned", label: "Rider Assigned", subtitle: "Rider heading to pickup point", description: "Your rider is on the way to collect the parcel. Keep your pickup code ready.", icon: Bike },
+  { key: "picked_up", label: "Parcel Picked Up", subtitle: "Rider verified pickup code", description: "Your parcel has been picked up and is heading to the dropoff location.", icon: Package },
+  { key: "in_transit", label: "Out for Delivery", subtitle: "On the way to recipient", description: "Your parcel is in transit to the recipient.", icon: Truck },
+  { key: "delivered", label: "Delivered", subtitle: "Parcel delivered safely", description: "Your parcel has been delivered safely.", icon: CheckCircle2 },
 ];
 
 const EXCEPTION_STATUSES = new Set([
@@ -83,6 +88,7 @@ export default function GoOrderDetailPage() {
   const [order, setOrder] = useState(null);
   const [deliveryCode, setDeliveryCode] = useState(null);
   const [pickupCode, setPickupCode] = useState(null);
+  const [copiedRef, setCopiedRef] = useState(false);
   const [busy, setBusy] = useState("");
   const [cancelModal, setCancelModal] = useState(false);
   const [notice, setNotice] = useState("");
@@ -194,17 +200,72 @@ export default function GoOrderDetailPage() {
     }
   };
 
-  const copyText = async (value) => {
+  const copyText = async (value, isOrderRef = false) => {
     try {
       await navigator.clipboard.writeText(String(value));
-      toast.success("Code copied to clipboard.");
+      if (isOrderRef) {
+        setCopiedRef(true);
+        setTimeout(() => setCopiedRef(false), 1800);
+      }
+      toast.success(isOrderRef ? "Order reference copied." : "Code copied to clipboard.");
     } catch {}
   };
 
   const steps = type === "send" ? SEND_STEPS : SHOP_STEPS;
-  const currentIdx = order ? steps.findIndex((s) => s.key === order.status) : -1;
+  const rawIdx = order ? steps.findIndex((s) => s.key === order.status) : -1;
+  const currentStepIndex = rawIdx >= 0 ? rawIdx : 0;
+  const currentStep = steps[currentStepIndex] || steps[0];
   const isDelivered = order?.status === "delivered";
   const isCancelled = ["cancelled", "failed", "refunded"].includes(order?.status);
+  const isPendingPayment = order?.status === "pending_payment";
+  const HeroIcon = isCancelled ? XCircle : isPendingPayment ? Clock : currentStep.icon;
+  const progressPercent = isCancelled || isPendingPayment
+    ? 0
+    : Math.round((currentStepIndex / Math.max(1, steps.length - 1)) * 100);
+
+  const statusTagline = isCancelled
+    ? "Order Cancelled"
+    : isPendingPayment
+      ? "Awaiting Payment"
+      : isDelivered
+        ? "Order Completed"
+        : order?.status === "in_transit"
+          ? "Arriving Shortly"
+          : order?.status === "rider_assigned"
+            ? "Rider En Route"
+            : "Tracking Active";
+
+  const heroTitle = isCancelled
+    ? "Order Cancelled"
+    : isPendingPayment
+      ? "Pending Payment"
+      : currentStep.label;
+
+  const heroDescription = isCancelled
+    ? "This order was cancelled. Any eligible payment is refunded automatically to your MelaChow wallet."
+    : isPendingPayment
+      ? "This order is awaiting Paystack confirmation. If you already paid, tap Verify Payment below."
+      : currentStep.description;
+
+  const originLabel =
+    type === "send"
+      ? order?.pickupAddress?.address || "Pickup Point"
+      : order?.branch?.name || "MelaChow Go Hub";
+  const destinationLabel =
+    type === "send"
+      ? order?.destinationAddress?.address || "Dropoff Address"
+      : order?.deliveryAddress?.addressLine || "Delivery Address";
+
+  const orderPlacedAt = order?.createdAt
+    ? new Date(order.createdAt).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "Just now";
+
   const canCancel =
     order &&
     (type === "shop"
@@ -216,10 +277,10 @@ export default function GoOrderDetailPage() {
     type === "send" && order && order.paymentStatus === "paid" && order.status === "rider_assigned" && !order.pickupVerifiedAt;
 
   return (
-    <main className="min-h-screen bg-zinc-50 pb-28 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      {/* Sticky Header matching Food Track Order */}
-      <header className="sticky top-0 z-20 border-b border-zinc-200/80 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
+    <main className="min-h-screen bg-zinc-50 font-display pb-28 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      {/* Compact Sticky Top Nav matching Food App Header */}
+      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/95 text-white backdrop-blur">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -231,16 +292,16 @@ export default function GoOrderDetailPage() {
                 }
               }}
               aria-label="Go back"
-              className="grid h-9 w-9 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100"
+              className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
             >
               <ArrowLeft size={17} />
             </button>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-orange-400">
                 MelaChow Go · {type === "send" ? "Send Parcel" : "Shop"}
               </p>
-              <h1 className="text-sm font-extrabold leading-tight text-zinc-900 dark:text-white">
-                {order?.orderReference || "Track Order"}
+              <h1 className="text-sm font-bold leading-tight text-white">
+                Track Order
               </h1>
             </div>
           </div>
@@ -248,14 +309,222 @@ export default function GoOrderDetailPage() {
             type="button"
             onClick={load}
             aria-label="Refresh order"
-            className="grid h-9 w-9 place-items-center rounded-full border border-zinc-200 bg-white text-zinc-700 transition hover:border-orange-400 hover:text-orange-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+            className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-200 transition hover:bg-white/15"
           >
             <RefreshCw size={15} />
           </button>
         </div>
       </header>
 
-      <div className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
+      {/* ─── Premium Live Delivery Status Hero (1-for-1 match with Food TrackOrder.jsx) ─── */}
+      {order && (
+        <section className="relative overflow-hidden border-b border-zinc-800/80 bg-zinc-950 text-white">
+          {/* Subtle architectural street-grid & ambient warm highlight */}
+          <div className="pointer-events-none absolute inset-0">
+            <div
+              className="absolute inset-0 opacity-[0.06]"
+              style={{
+                backgroundImage:
+                  "linear-gradient(to right, rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.6) 1px, transparent 1px)",
+                backgroundSize: "36px 36px",
+              }}
+            />
+            <div
+              className={`absolute -right-20 -top-24 h-72 w-72 rounded-full blur-3xl ${
+                isCancelled
+                  ? "bg-red-500/15"
+                  : isDelivered
+                    ? "bg-emerald-500/15"
+                    : "bg-orange-500/20"
+              }`}
+            />
+            <div className="absolute -bottom-24 -left-16 h-60 w-60 rounded-full bg-amber-500/10 blur-3xl" />
+          </div>
+
+          <div className="relative mx-auto max-w-3xl px-4 pb-10 pt-4 sm:px-6 sm:pb-12 sm:pt-6">
+            {/* Top Telemetry & Actions Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-md ${
+                  isCancelled
+                    ? "border-red-500/30 bg-red-500/15 text-red-200"
+                    : isDelivered
+                      ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                      : "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                }`}
+              >
+                {!isCancelled && !isDelivered ? (
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+                  </span>
+                ) : isDelivered ? (
+                  <CheckCircle2 size={12} className="text-emerald-400" />
+                ) : (
+                  <XCircle size={12} className="text-red-400" />
+                )}
+                <span>
+                  {isCancelled
+                    ? "Order cancelled"
+                    : isDelivered
+                      ? "Delivery confirmed"
+                      : "Live updates enabled"}
+                </span>
+              </div>
+
+              {canCancel && (
+                <button
+                  type="button"
+                  onClick={() => setCancelModal(true)}
+                  className="rounded-full border border-red-400/30 bg-red-500/15 px-3 py-1 text-[11px] font-semibold text-red-200 transition hover:bg-red-500/25"
+                >
+                  Cancel Order
+                </button>
+              )}
+            </div>
+
+            {/* Primary Stage Display */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className="mt-5 flex items-start gap-4"
+            >
+              <div className="relative shrink-0">
+                {!isCancelled && !isDelivered && (
+                  <span className="absolute -inset-1 rounded-2xl bg-orange-500/20 blur-md" />
+                )}
+                <div
+                  className={`relative flex h-14 w-14 items-center justify-center rounded-2xl border shadow-lg sm:h-16 sm:w-16 ${
+                    isCancelled
+                      ? "border-red-500/30 bg-red-500/15 text-red-400"
+                      : isDelivered
+                        ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
+                        : "border-orange-400/40 bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-orange-500/25"
+                  }`}
+                >
+                  <HeroIcon size={26} strokeWidth={2} />
+                </div>
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-orange-400">
+                    {statusTagline}
+                  </span>
+                  {!isCancelled && !isPendingPayment && (
+                    <span className="text-[11px] text-zinc-500">
+                      • Step {currentStepIndex + 1} of {steps.length}
+                    </span>
+                  )}
+                </div>
+
+                <h2 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                  {heroTitle}
+                </h2>
+
+                <p className="mt-1 text-xs leading-relaxed text-zinc-400 sm:text-sm">
+                  {heroDescription}
+                </p>
+              </div>
+            </motion.div>
+
+            {/* Live Route Progress Tray */}
+            <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 backdrop-blur-md sm:p-4">
+              <div className="flex items-center justify-between gap-3 text-[11px]">
+                <div className="flex min-w-0 items-center gap-1.5 text-zinc-200">
+                  <Store size={13} className="shrink-0 text-orange-400" />
+                  <span className="truncate font-medium">{originLabel}</span>
+                </div>
+                <div className="flex min-w-0 items-center gap-1.5 text-zinc-300">
+                  <span className="truncate text-right font-medium">{destinationLabel}</span>
+                  <MapPin size={13} className="shrink-0 text-emerald-400" />
+                </div>
+              </div>
+
+              {/* Progress Track with Active Node */}
+              <div className="relative my-3 flex items-center">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${progressPercent}%` }}
+                    transition={{ duration: 0.7, ease: "easeOut" }}
+                    className={`h-full rounded-full ${
+                      isCancelled
+                        ? "bg-red-500"
+                        : isDelivered
+                          ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
+                          : "bg-gradient-to-r from-orange-500 via-orange-400 to-amber-400"
+                    }`}
+                  />
+                </div>
+
+                {!isCancelled && !isPendingPayment && (
+                  <motion.div
+                    initial={{ left: "0%" }}
+                    animate={{ left: `${progressPercent}%` }}
+                    transition={{ duration: 0.7, ease: "easeOut" }}
+                    style={{ transform: "translate(-50%, -50%)" }}
+                    className={`absolute top-1/2 flex h-6 w-6 items-center justify-center rounded-full border-2 border-zinc-950 shadow-md ${
+                      isDelivered ? "bg-emerald-500 text-white" : "bg-orange-500 text-white"
+                    }`}
+                  >
+                    {isDelivered ? (
+                      <Check size={12} strokeWidth={3} />
+                    ) : currentStepIndex >= (type === "send" ? 1 : 5) ? (
+                      <Bike size={12} strokeWidth={2.5} />
+                    ) : (
+                      <span className="h-2 w-2 rounded-full bg-white" />
+                    )}
+                  </motion.div>
+                )}
+              </div>
+
+              {/* Bottom Reference & Timestamp Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-2.5 text-[11px] text-zinc-400">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono font-medium text-zinc-200">
+                    #{order.orderReference}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyText(order.orderReference, true)}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-zinc-200 transition hover:bg-white/10 active:scale-95"
+                    aria-label="Copy order reference"
+                  >
+                    {copiedRef ? (
+                      <>
+                        <Check size={11} className="text-emerald-400" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={11} />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span>{orderPlacedAt}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                      order.paymentStatus === "paid"
+                        ? "bg-emerald-500/15 text-emerald-300"
+                        : "bg-amber-500/15 text-amber-300"
+                    }`}
+                  >
+                    {formatStatus(order.paymentStatus)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Main Content Cards */}
+      <div className="relative z-10 mx-auto max-w-3xl space-y-4 px-4 pt-5 sm:px-6">
         {notice && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
             <span>{notice}</span>
@@ -275,128 +544,88 @@ export default function GoOrderDetailPage() {
 
         {!order ? (
           <div className="space-y-3">
-            <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
+            <div className="h-44 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
             <div className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
             <div className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
           </div>
         ) : (
           <>
-            {/* Live Order Status Hero Card (matching TrackOrder.jsx) */}
-            <section className="rounded-2xl border border-zinc-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
-                        isDelivered
-                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                          : isCancelled
-                            ? "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
-                            : "bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300"
-                      }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          isDelivered ? "bg-emerald-500" : isCancelled ? "bg-rose-500" : "animate-pulse bg-orange-500"
-                        }`}
-                      />
-                      {isDelivered ? "Delivery confirmed" : isCancelled ? "Order closed" : "Live updates enabled"}
-                    </span>
+            {/* Awaiting Paystack Confirmation Card (exact match to Food TrackOrder.jsx) */}
+            {order.paymentStatus !== "paid" && !isCancelled && (
+              <section className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 shadow-xs dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <div>
+                    <p className="text-xs font-bold text-zinc-900 dark:text-white">
+                      Awaiting Paystack Confirmation
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                      This order is awaiting final Paystack confirmation. Tap retry to verify and refresh your status.
+                    </p>
                   </div>
-                  <h2 className="mt-2 text-xl font-extrabold capitalize tracking-tight text-zinc-900 dark:text-white">
-                    {formatStatus(order.status)}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    Placed {order.createdAt ? new Date(order.createdAt).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }) : ""}
-                  </p>
                 </div>
-                <span
-                  className={`rounded-full border px-3 py-1 text-xs font-bold capitalize ${
-                    order.paymentStatus === "paid"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
-                      : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
-                  }`}
+                <button
+                  type="button"
+                  onClick={handleVerifyPayment}
+                  disabled={busy === "verify-payment"}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Payment: {formatStatus(order.paymentStatus)}
-                </span>
-              </div>
+                  <RefreshCw size={14} className={busy === "verify-payment" ? "animate-spin" : ""} />
+                  <span>{busy === "verify-payment" ? "Verifying..." : "Verify Payment"}</span>
+                </button>
+              </section>
+            )}
 
-              {/* Awaiting Paystack Verification Card (exact match to Food TrackOrder.jsx) */}
-              {order.paymentStatus !== "paid" && !isCancelled && (
-                <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-2.5">
-                    <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <div>
-                      <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                        Awaiting Paystack Confirmation
-                      </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                        This order is awaiting final Paystack confirmation. Tap retry to verify and refresh your status.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleVerifyPayment}
-                    disabled={busy === "verify-payment"}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <RefreshCw size={14} className={busy === "verify-payment" ? "animate-spin" : ""} />
-                    <span>{busy === "verify-payment" ? "Verifying..." : "Verify Payment"}</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Vertical Progress Timeline (matching TrackOrder.jsx) */}
-              {!EXCEPTION_STATUSES.has(order.status) && (
-                <div className="mt-5 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-                  <ol className="space-y-3">
-                    {steps.map((stepItem, idx) => {
-                      const completed = currentIdx >= 0 && idx < currentIdx;
-                      const active = idx === currentIdx;
-                      return (
-                        <li key={stepItem.key} className="flex items-start gap-3">
-                          <div className="flex flex-col items-center">
+            {/* Vertical Progress Timeline Card */}
+            {!EXCEPTION_STATUSES.has(order.status) && (
+              <section className="rounded-2xl border border-zinc-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Delivery Timeline</h3>
+                <ol className="mt-4 space-y-3">
+                  {steps.map((stepItem, idx) => {
+                    const completed = rawIdx >= 0 && idx < rawIdx;
+                    const active = idx === rawIdx;
+                    return (
+                      <li key={stepItem.key} className="flex items-start gap-3">
+                        <div className="flex flex-col items-center">
+                          <span
+                            className={`grid h-6 w-6 place-items-center rounded-full border text-xs transition ${
+                              active
+                                ? "border-orange-600 bg-orange-600 text-white shadow-sm shadow-orange-600/30"
+                                : completed
+                                  ? "border-emerald-500 bg-emerald-500 text-white"
+                                  : "border-zinc-200 bg-zinc-50 text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800"
+                            }`}
+                          >
+                            <CheckCircle2 size={13} />
+                          </span>
+                          {idx < steps.length - 1 && (
                             <span
-                              className={`grid h-6 w-6 place-items-center rounded-full border text-xs transition ${
-                                active
-                                  ? "border-orange-600 bg-orange-600 text-white shadow-sm shadow-orange-600/30"
-                                  : completed
-                                    ? "border-emerald-500 bg-emerald-500 text-white"
-                                    : "border-zinc-200 bg-zinc-50 text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800"
+                              className={`mt-1 h-4 w-0.5 rounded-full ${
+                                completed ? "bg-emerald-400" : "bg-zinc-200 dark:bg-zinc-800"
                               }`}
-                            >
-                              <CheckCircle2 size={13} />
-                            </span>
-                            {idx < steps.length - 1 && (
-                              <span
-                                className={`mt-1 h-4 w-0.5 rounded-full ${
-                                  completed ? "bg-emerald-400" : "bg-zinc-200 dark:bg-zinc-800"
-                                }`}
-                              />
-                            )}
-                          </div>
-                          <div className="min-w-0 pt-0.5">
-                            <p
-                              className={`text-xs font-bold leading-none ${
-                                active
-                                  ? "text-orange-600"
-                                  : completed
-                                    ? "text-zinc-900 dark:text-white"
-                                    : "text-zinc-400 dark:text-zinc-500"
-                              }`}
-                            >
-                              {stepItem.label}
-                            </p>
-                            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{stepItem.subtitle}</p>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-              )}
-            </section>
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 pt-0.5">
+                          <p
+                            className={`text-xs font-bold leading-none ${
+                              active
+                                ? "text-orange-600"
+                                : completed
+                                  ? "text-zinc-900 dark:text-white"
+                                  : "text-zinc-400 dark:text-zinc-500"
+                            }`}
+                          >
+                            {stepItem.label}
+                          </p>
+                          <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{stepItem.subtitle}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
 
             {/* Pending Customer Approvals (Shop) */}
             {type === "shop" && (order.approvals || []).some((a) => a.customerDecision === "pending") && (
@@ -580,10 +809,10 @@ export default function GoOrderDetailPage() {
 
             {/* Shopping Items / Parcel Route Card */}
             {type === "shop" ? (
-              <section className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+              <section className="rounded-2xl border border-zinc-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="flex items-center gap-2">
                   <ShoppingBag size={16} className="text-orange-600" />
-                  <h2 className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
                     Order Items ({order.items?.length || 0})
                   </h2>
                 </div>
@@ -618,18 +847,12 @@ export default function GoOrderDetailPage() {
                     );
                   })}
                 </div>
-                {order.deliveryAddress?.addressLine && (
-                  <div className="mt-3 flex items-start gap-2 border-t border-zinc-100 pt-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-                    <MapPin size={14} className="mt-0.5 shrink-0 text-orange-600" />
-                    <span>{order.deliveryAddress.addressLine}</span>
-                  </div>
-                )}
               </section>
             ) : (
-              <section className="space-y-3 rounded-2xl border border-zinc-200/90 bg-white p-4 text-xs shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+              <section className="space-y-3 rounded-2xl border border-zinc-200/90 bg-white p-5 text-xs shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="flex items-center gap-2">
                   <Package size={16} className="text-orange-600" />
-                  <h2 className="text-sm font-extrabold text-zinc-900 dark:text-white">Parcel &amp; Route Details</h2>
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Parcel &amp; Route Details</h2>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <MapPin size={15} className="mt-0.5 shrink-0 text-orange-600" />
@@ -656,8 +879,8 @@ export default function GoOrderDetailPage() {
             )}
 
             {/* Payment Summary Card */}
-            <section className="rounded-2xl border border-zinc-200/90 bg-white p-4 text-xs shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-              <h2 className="text-sm font-extrabold text-zinc-900 dark:text-white">Payment Summary</h2>
+            <section className="rounded-2xl border border-zinc-200/90 bg-white p-5 text-xs shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Payment Summary</h2>
               <div className="mt-3 space-y-2">
                 {type === "shop" ? (
                   <>
@@ -714,16 +937,6 @@ export default function GoOrderDetailPage() {
                 </div>
               )}
             </section>
-
-            {canCancel && (
-              <button
-                type="button"
-                onClick={() => setCancelModal(true)}
-                className="w-full rounded-2xl border border-rose-200 bg-rose-50 py-3 text-xs font-bold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
-              >
-                Cancel Go Order
-              </button>
-            )}
           </>
         )}
       </div>
