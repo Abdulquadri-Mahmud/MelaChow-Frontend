@@ -283,7 +283,22 @@ export default function GoOrderDetailPage() {
       ? ["pending_payment", "confirmed", "assigned", "shopping", "awaiting_customer_approval", "shopping_complete"].includes(order.status)
       : ["pending_payment", "confirmed"].includes(order.status));
   const showDeliveryCodeSection =
-    order && order.paymentStatus === "paid" && ["rider_assigned", "picked_up", "in_transit"].includes(order.status);
+    order && order.paymentStatus === "paid" && !isDelivered && !isCancelled;
+
+  // Auto-load the customer's 6-digit Delivery Confirmation Code immediately for paid active orders
+  useEffect(() => {
+    if (!showDeliveryCodeSection || deliveryCode?.code || !orderId) return;
+    let active = true;
+    const fn = type === "send" ? goApi.sendDeliveryCode : goApi.shopDeliveryCode;
+    fn(orderId)
+      .then((res) => {
+        if (active && res?.code) setDeliveryCode(res);
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [showDeliveryCodeSection, orderId, type, deliveryCode?.code]);
   const showSendPickupSection =
     type === "send" && order && order.paymentStatus === "paid" && order.status === "rider_assigned" && !order.pickupVerifiedAt;
 
