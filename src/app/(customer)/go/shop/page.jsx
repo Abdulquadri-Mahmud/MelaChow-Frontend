@@ -2,179 +2,1186 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import axios from "axios";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, LoaderCircle, Plus, Search, ShoppingBasket, ShoppingCart, SlidersHorizontal, Trash2 } from "lucide-react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  Check,
+  CreditCard,
+  Filter,
+  Loader2,
+  MapPin,
+  Minus,
+  Plus,
+  Search,
+  ShoppingBag,
+  ShoppingCart,
+  Trash2,
+  Wallet,
+  X,
+} from "lucide-react";
 import { goApi } from "@/lib/api/go";
 
-const money = (kobo) => `₦${(Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
-const localKey = "melachow-go-shop-cart-v1";
+const CART_KEY = "melachow-go-shop-cart-v1";
+const naira = (kobo) => `₦${Math.round(Number(kobo || 0) / 100).toLocaleString()}`;
+const availabilityInfo = (product) => {
+  const rows = product.branchProducts || [];
+  if (!rows.length) return { status: "limited", label: "Confirmation required", tone: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" };
+  if (rows.some((bp) => bp.availabilityStatus === "available")) return { status: "available", label: "Available", tone: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" };
+  if (rows.some((bp) => bp.availabilityStatus === "limited")) return { status: "limited", label: "Confirmation required", tone: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" };
+  return { status: "unavailable", label: "Currently unavailable", tone: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" };
+};
+const getProductVariants = (product) => {
+  if (!Array.isArray(product?.variants)) return [];
+  return product.variants.filter((v) => v && v.id && v.label && Number(v.priceKobo) > 0);
+};
+const lowestPriceKobo = (product) => {
+  const variants = getProductVariants(product).filter((v) => v.isAvailable !== false);
+  if (variants.length > 0) {
+    return Math.min(...variants.map((v) => Number(v.priceKobo)));
+  }
+  const prices = (product.branchProducts || []).map((bp) => Number(bp.price || 0)).filter((v) => v > 0);
+  return prices.length ? Math.min(...prices) : 0;
+};
 
-export default function ShopPage() {
+const categoryIconEmoji = (name = "") => {
+  const n = name.toLowerCase();
+  if (n.includes("produce") || n.includes("fresh") || n.includes("veg")) return "🧺";
+  if (n.includes("dairy") || n.includes("bakery") || n.includes("bread")) return "🥛";
+  if (n.includes("pantry") || n.includes("food") || n.includes("rice")) return "🌾";
+  if (n.includes("snack") || n.includes("drink") || n.includes("bev")) return "🥤";
+  if (n.includes("house") || n.includes("clean")) return "🧴";
+  if (n.includes("auto") || n.includes("car")) return "🛢️";
+  return "🛒";
+};
+
+export default function GoShopPage() {
+  const router = useRouter();
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [addresses, setAddresses] = useState([]);
-  const [cart, setCart] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
-  const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [isGuest, setIsGuest] = useState(false);
+  const [walletKobo, setWalletKobo] = useState(null);
   const [addressId, setAddressId] = useState("");
+  const [query, setQuery] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [availabilityFilter, setAvailabilityFilter] = useState("all");
+  const [showFilters, setShowFilters] = useState(false);
+  const [showAllProducts, setShowAllProducts] = useState(false);
+  const [cart, setCart] = useState([]);
   const [instructions, setInstructions] = useState("");
-  const [custom, setCustom] = useState({ name: "", description: "", quantity: "1", brand: "", maximumBudget: "", image: "", instructions: "" });
-  const [busy, setBusy] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedVariantQty, setSelectedVariantQty] = useState({});
+  const [productNote, setProductNote] = useState("");
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [custom, setCustom] = useState({
+    itemName: "",
+    description: "",
+    quantity: 1,
+    preferredBrand: "",
+    maximumBudgetNaira: "",
+    image: "",
+    instructions: "",
+  });
   const [review, setReview] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState("paystack");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    try { setCart(JSON.parse(localStorage.getItem(localKey) || "[]")); } catch { setCart([]); }
-    Promise.all([
-      goApi.categories(),
-      goApi.products(),
-      axios.get("/api/user/my-address", { withCredentials: true }).then((response) => response.data),
-    ]).then(([categoryResult, productResult, addressResult]) => {
-      setCategories(categoryResult.categories || []);
-      setProducts(productResult.products || []);
-      const rows = addressResult.addresses || [];
-      setAddresses(rows);
-      setAddressId(String(rows.find((row) => row.isDefault)?._id || rows.find((row) => row.isDefault)?.id || rows[0]?._id || rows[0]?.id || ""));
-    }).catch((err) => setError(err?.response?.data?.message || "We couldn’t load the Shop catalogue. Please try again."))
-      .finally(() => setLoading(false));
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(CART_KEY) || "[]");
+      if (Array.isArray(saved)) setCart(saved);
+    } catch { }
   }, []);
 
-  useEffect(() => { try { localStorage.setItem(localKey, JSON.stringify(cart)); } catch {} }, [cart]);
+  useEffect(() => {
+    try { window.localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { }
+  }, [cart]);
 
-  const visibleProducts = useMemo(() => products.filter((product) => (!selectedCategory || product.categoryId === selectedCategory)
-    && (!query || `${product.name} ${product.brand || ""} ${product.description || ""}`.toLowerCase().includes(query.toLowerCase()))), [products, selectedCategory, query]);
-  const subtotalEstimate = cart.reduce((sum, item) => {
-    if (item.custom) return sum + Number(item.maximumBudgetKobo || 0);
-    const row = products.find((product) => product.id === item.productId);
-    const prices = (row?.branchProducts || []).map((branchProduct) => Number(branchProduct.price || 0));
-    return sum + (prices.length ? Math.min(...prices) * item.quantity : 0);
-  }, 0);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [catRes, prodRes] = await Promise.all([goApi.categories(), goApi.products()]);
+        if (!active) return;
+        setCategories(catRes.categories || []);
+        setProducts(prodRes.products || []);
+      } catch (err) {
+        if (active) setError(err.response?.data?.message || "Could not load MelaChow Go Shop catalogue.");
+      } finally {
+        if (active) setLoading(false);
+      }
 
-  const addProduct = (product) => setCart((current) => {
-    const found = current.find((item) => item.productId === product.id);
-    return found ? current.map((item) => item.productId === product.id ? { ...item, quantity: item.quantity + 1 } : item) : [...current, { productId: product.id, quantity: 1, custom: false, name: product.name }];
-  });
-  const updateQuantity = (key, quantity) => setCart((current) => current.map((item) => (item.productId || item.key) === key ? { ...item, quantity: Math.max(0, Number(quantity) || 0) } : item).filter((item) => item.quantity > 0));
-  const addCustom = (event) => {
-    event.preventDefault();
-    const maximumBudgetKobo = Math.round(Number(custom.maximumBudget || 0) * 100);
-    if (!custom.name.trim() || maximumBudgetKobo <= 0) return;
-    setCart((current) => [...current, { key: `custom-${Date.now()}`, custom: true, name: custom.name.trim(), description: custom.description.trim(), quantity: Math.max(1, Number(custom.quantity) || 1), preferredBrand: custom.brand.trim(), maximumBudgetKobo, image: custom.image.trim(), instructions: custom.instructions.trim() }]);
-    setCustom({ name: "", description: "", quantity: "1", brand: "", maximumBudget: "", image: "", instructions: "" });
+      try {
+        const [addrRes, walletRes] = await Promise.all([goApi.myAddresses(), goApi.myWallet()]);
+        if (!active) return;
+        const rows = addrRes?.addresses || addrRes?.data || [];
+        setAddresses(rows);
+        const preferred = rows.find((a) => a.isDefault) || rows[0];
+        if (preferred) setAddressId(preferred.id || preferred._id);
+        const bal = walletRes?.balance ?? walletRes?.data?.balance ?? walletRes?.wallet?.balance;
+        if (bal != null && Number.isFinite(Number(bal))) setWalletKobo(Number(bal));
+      } catch (err) {
+        if (active && [401, 403].includes(Number(err?.response?.status))) setIsGuest(true);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const filteredProducts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return products.filter((p) => {
+      if (categoryId && p.categoryId !== categoryId) return false;
+      if (q && !`${p.name} ${p.brand || ""} ${p.description || ""}`.toLowerCase().includes(q)) return false;
+      const avail = availabilityInfo(p).status;
+      if (availabilityFilter === "available" && avail !== "available") return false;
+      if (availabilityFilter === "in_stock" && avail === "unavailable") return false;
+      return true;
+    });
+  }, [products, categoryId, query, availabilityFilter]);
+
+  const visibleProducts = showAllProducts ? filteredProducts : filteredProducts.slice(0, 12);
+  const cartCount = useMemo(() => cart.reduce((sum, item) => sum + Number(item.quantity || 1), 0), [cart]);
+  const estimatedSubtotal = useMemo(() => cart.reduce((sum, item) => {
+    if (item.productId) return sum + Number(item.unitPriceKobo || 0) * Number(item.quantity || 1);
+    return sum + Number(item.maximumBudgetKobo || 0);
+  }, 0), [cart]);
+
+  const openProductModal = (product) => {
+    setSelectedProduct(product);
+    setProductNote("");
+    const variants = getProductVariants(product);
+    if (variants.length > 0) {
+      // Pre-fill quantities for any variants of this product already in the cart
+      const initial = {};
+      for (const v of variants) {
+        const existing = cart.find((c) => c.productId === product.id && c.variantId === v.id);
+        if (existing) initial[v.id] = Number(existing.quantity || 1);
+      }
+      setSelectedVariantQty(initial);
+    } else {
+      setSelectedVariantQty({});
+    }
   };
-  const removeItem = (item) => setCart((current) => current.filter((row) => (row.productId || row.key) !== (item.productId || item.key)));
 
-  const createOrder = async () => {
-    if (!addressId) { setError("Choose a saved delivery address before checkout."); return; }
-    if (!cart.length) return;
-    setBusy(true); setError("");
+  const toggleVariantSelection = (variant) => {
+    if (variant.isAvailable === false) return;
+    setSelectedVariantQty((prev) => {
+      const next = { ...prev };
+      if (next[variant.id] > 0) {
+        delete next[variant.id];
+      } else {
+        next[variant.id] = 1;
+      }
+      return next;
+    });
+  };
+
+  const adjustVariantQty = (variantId, delta) => {
+    setSelectedVariantQty((prev) => {
+      const nextQty = Math.max(0, Number(prev[variantId] || 0) + delta);
+      const next = { ...prev };
+      if (nextQty === 0) delete next[variantId];
+      else next[variantId] = nextQty;
+      return next;
+    });
+  };
+
+  const addSelectedVariantsToCart = (product, itemInstructions = "") => {
+    const variants = getProductVariants(product);
+    const chosen = variants.filter((v) => Number(selectedVariantQty[v.id] || 0) > 0);
+    if (chosen.length === 0) return;
+
+    setCart((prev) => {
+      // Update or add every selected variant; remove variants of this product that were unchecked
+      const chosenIds = new Set(chosen.map((v) => v.id));
+      const kept = prev.filter((item) => !(item.productId === product.id && item.variantId && !chosenIds.has(item.variantId)));
+      let next = [...kept];
+      for (const variant of chosen) {
+        const qty = Number(selectedVariantQty[variant.id] || 1);
+        const key = `${product.id}::${variant.id}`;
+        const existingIdx = next.findIndex((i) => i.key === key);
+        const entry = {
+          key,
+          productId: product.id,
+          variantId: variant.id,
+          variantLabel: variant.label,
+          itemName: product.name,
+          unit: variant.label,
+          image: product.image,
+          quantity: qty,
+          unitPriceKobo: Number(variant.priceKobo),
+          instructions: itemInstructions || (existingIdx >= 0 ? next[existingIdx].instructions : ""),
+        };
+        if (existingIdx >= 0) next[existingIdx] = entry;
+        else next.push(entry);
+      }
+      return next;
+    });
+    setSelectedProduct(null);
+  };
+
+  const addCatalogueItem = (product, itemInstructions = "") => {
+    const avail = availabilityInfo(product);
+    if (avail.status === "unavailable") return;
+    const price = lowestPriceKobo(product);
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === product.id && !i.variantId);
+      if (existing) {
+        return prev.map((i) => i.productId === product.id && !i.variantId ? { ...i, quantity: i.quantity + 1, instructions: itemInstructions || i.instructions } : i);
+      }
+      return [...prev, {
+        key: product.id,
+        productId: product.id,
+        variantId: null,
+        variantLabel: null,
+        itemName: product.name,
+        unit: product.unit,
+        image: product.image,
+        quantity: 1,
+        unitPriceKobo: price,
+        instructions: itemInstructions,
+      }];
+    });
+  };
+
+  const updateCartQty = (key, delta) => {
+    setCart((prev) => prev.map((i) => i.key === key ? { ...i, quantity: Math.max(0, Number(i.quantity) + delta) } : i).filter((i) => i.quantity > 0));
+  };
+
+  const handleCustomPhoto = (file) => {
+    if (!file) return;
+    if (file.size > 1_500_000) {
+      setError("Custom item photo must be under 1.5MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setCustom((c) => ({ ...c, image: String(reader.result || "") }));
+    reader.readAsDataURL(file);
+  };
+
+  const addCustomItem = (e) => {
+    e.preventDefault();
+    const budgetKobo = Math.round(Number(custom.maximumBudgetNaira) * 100);
+    if (!custom.itemName.trim() || !Number.isFinite(budgetKobo) || budgetKobo <= 0) {
+      setError("Enter a custom item name and a valid maximum budget in Naira.");
+      return;
+    }
+    setError("");
+    setCart((prev) => [...prev, {
+      key: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      productId: null,
+      itemName: custom.itemName.trim(),
+      description: custom.description.trim(),
+      quantity: Math.max(1, Number(custom.quantity || 1)),
+      preferredBrand: custom.preferredBrand.trim(),
+      maximumBudgetKobo: budgetKobo,
+      image: custom.image.trim(),
+      instructions: custom.instructions.trim(),
+    }]);
+    setCustom({ itemName: "", description: "", quantity: 1, preferredBrand: "", maximumBudgetNaira: "", image: "", instructions: "" });
+    setRequestOpen(false);
+    setCartOpen(true);
+  };
+
+  const prepareCheckout = async () => {
+    if (isGuest) {
+      router.push("/auth/signin?redirect=/go/shop");
+      return;
+    }
+    if (!cart.length || !addressId) {
+      setError("Add at least one item and select a saved delivery address.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
     try {
-      const items = cart.map((item) => item.custom
-        ? { itemName: item.name, description: item.description, quantity: item.quantity, preferredBrand: item.preferredBrand, maximumBudgetKobo: String(item.maximumBudgetKobo), image: item.image, instructions: item.instructions }
-        : { productId: item.productId, quantity: item.quantity });
-      const result = await goApi.createShopOrder({ items, addressId, instructions, idempotencyKey: crypto.randomUUID() });
-      setReview({ order: result.order, totalKobo: result.totalKobo, quote: result.quote });
-    } catch (err) { setError(err?.response?.data?.message || "We couldn’t create your shopping request."); }
-    finally { setBusy(false); }
+      const idempotencyKey = `shop-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const items = cart.map((item) => item.productId
+        ? {
+          productId: item.productId,
+          ...(item.variantId ? { variantId: item.variantId, variantLabel: item.variantLabel || item.unit } : {}),
+          quantity: item.quantity,
+          instructions: item.instructions || "",
+        }
+        : {
+          itemName: item.itemName,
+          description: item.description,
+          quantity: item.quantity,
+          preferredBrand: item.preferredBrand,
+          maximumBudgetKobo: String(item.maximumBudgetKobo),
+          image: item.image,
+          instructions: item.instructions,
+        });
+      const result = await goApi.createShopOrder({ idempotencyKey, addressId, items, instructions });
+      setReview(result);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not prepare checkout. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const payForOrder = async () => {
+  const payOrder = async () => {
     if (!review?.order?.id) return;
-    setBusy(true); setError("");
+    setSubmitting(true);
+    setError("");
     try {
-      const result = await goApi.initializeShopPayment(review.order.id);
-      if (result.payment?.paid) { window.location.assign(`/go/orders/${review.order.id}`); return; }
-      if (result.payment?.authorizationUrl) window.location.assign(result.payment.authorizationUrl);
-      else throw new Error("Payment authorization was not returned.");
-    } catch (err) { setError(err?.response?.data?.message || err.message || "Payment could not be started."); }
-    finally { setBusy(false); }
+      const result = await goApi.initializeShopPayment(review.order.id, { paymentMethod });
+      if (result.payment?.authorizationUrl) {
+        window.location.href = result.payment.authorizationUrl;
+        return;
+      }
+      if (result.payment?.paid) {
+        setCart([]);
+        try { window.localStorage.removeItem(CART_KEY); } catch { }
+        router.push(`/go/orders/${review.order.id}?type=shop`);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not initialize payment.");
+      setSubmitting(false);
+    }
   };
 
   return (
-    <main className="min-h-screen bg-white pb-28 text-[#171923]">
-      <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-8 sm:pt-6">
-        <header className="flex items-center justify-between border-b border-[#f2eee9] pb-3">
-          <Link href="/go" className="flex items-center gap-3 text-left">
-            <span className="grid h-11 w-11 place-items-center rounded-full bg-[#fff1e3] text-[#f45b0b]"><ArrowLeft size={20} /></span>
-            <span><span className="block text-sm font-bold text-[#74300e]">MelaChow Go</span><span className="block text-2xl font-extrabold leading-7">Shop</span></span>
-          </Link>
-          <Link href="/go/orders" aria-label="View Go orders" className="relative grid h-11 w-11 place-items-center rounded-full bg-[#fff1e3] text-[#f45b0b]"><ShoppingCart size={22} /><span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#f45b0b] px-1 text-[10px] font-bold text-white">{cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0)}</span></Link>
-        </header>
+    <main className="min-h-screen bg-zinc-50 pb-36 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-3 py-2.5">
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/home"
+              className="grid h-8 w-8 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100"
+              aria-label="Back to Home"
+            >
+              <ArrowLeft size={16} />
+            </Link>
+            <div>
+              <p className="text-[10px] font-bold text-orange-600">MelaChow Go</p>
+              <h1 className="text-base font-extrabold leading-tight">Shop</h1>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/go/orders"
+              className="rounded-full border border-zinc-200 px-2.5 py-1 text-[11px] font-bold hover:border-orange-400 dark:border-zinc-700"
+            >
+              Orders
+            </Link>
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="relative grid h-9 w-9 place-items-center rounded-full bg-orange-600 text-white shadow-sm transition hover:bg-orange-700"
+              aria-label="Open shopping cart"
+            >
+              <ShoppingCart size={17} />
+              {cartCount > 0 && (
+                <span className="absolute -right-1 -top-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-zinc-900 px-1 text-[9px] font-extrabold text-white shadow">
+                  {cartCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
 
-        <section className="relative isolate mt-4 min-h-[210px] overflow-hidden rounded-[28px] bg-[#fff0db] sm:min-h-[290px]">
-          <img src="/go/shop-hero.jpg" alt="Fresh groceries and everyday essentials" className="absolute inset-y-0 right-0 -z-20 h-full w-[62%] object-cover object-center sm:w-[60%]" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#fff0db] via-[#fff0db]/95 to-transparent" />
-          <div className="flex min-h-[210px] max-w-[58%] flex-col justify-center px-5 py-6 sm:min-h-[290px] sm:max-w-[52%] sm:px-9">
-            <p className="text-[11px] font-black uppercase tracking-[.16em] text-[#e66d11]">Shop with MelaChow Go</p>
-            <h1 className="mt-2 text-3xl font-black leading-[1.05] text-[#74300e] sm:text-5xl">Your everyday essentials <span className="text-[#f45b0b]">delivered.</span></h1>
-            <p className="mt-3 text-xs leading-5 text-[#68351e] sm:text-sm">Shop our catalogue or request something special.</p>
-            <span className="mt-3 h-1 w-20 rounded-full bg-[#f45b0b]" />
+      <div className="mx-auto max-w-3xl px-3 pt-3">
+        {/* Hero Banner with real /go/shop-hero.jpg artwork */}
+        <section className="relative isolate overflow-hidden rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+          <div className="absolute inset-y-0 right-0 -z-20 w-[56%] sm:w-[48%]">
+            <Image src="/go/shop-hero.jpg" alt="Everyday essentials delivered" fill priority sizes="(max-width: 640px) 60vw, 45vw" className="object-cover object-center" />
+          </div>
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white via-white/95 to-transparent dark:from-zinc-900 dark:via-zinc-900/92 dark:to-transparent" />
+          <div className="max-w-[62%] sm:max-w-sm">
+            <h2 className="text-lg font-extrabold leading-tight text-zinc-900 dark:text-white sm:text-2xl">
+              Your Everyday Essentials <span className="text-orange-600">Delivered!</span>
+            </h2>
+            <p className="mt-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 sm:text-xs">
+              Shop from our catalogue or request anything.
+            </p>
+            <div className="mt-2 h-1 w-16 rounded-full bg-orange-600" />
           </div>
         </section>
-        <div className="mt-4 flex min-h-12 items-center gap-3 rounded-full border border-[#f0e5da] bg-white px-4 shadow-sm">
-          <Search size={19} className="shrink-0 text-[#f45b0b]" />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search for products…" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#999]" />
-          <button type="button" onClick={() => setShowFilters((value) => !value)} className="inline-flex shrink-0 items-center gap-2 border-l border-[#f0e5da] pl-3 text-sm font-bold text-[#74300e]"><SlidersHorizontal size={18} className="text-[#f45b0b]" /><span className="hidden sm:inline">Filter</span></button>
+
+        {/* Search + Filter */}
+        <div className="mt-3 flex items-center gap-2">
+          <label className="relative flex-1">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-orange-600" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search for products..."
+              className="h-9 w-full rounded-full border border-zinc-200 bg-white pl-9 pr-3 text-xs outline-none placeholder:text-zinc-400 focus:border-orange-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowFilters((s) => !s)}
+            className={`inline-flex h-9 items-center gap-1 rounded-full border px-3 text-[11px] font-bold transition ${showFilters || availabilityFilter !== "all"
+              ? "border-orange-500 bg-zinc-100 text-orange-600 dark:bg-orange-950/50"
+              : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+              }`}
+          >
+            <Filter size={13} />
+            Filter
+          </button>
         </div>
-        {showFilters && <label className="mt-3 flex items-center gap-3 rounded-2xl bg-[#fff5eb] px-4 py-3 text-sm font-semibold">Category <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="ml-auto max-w-[65%] rounded-xl border border-[#f0e5da] bg-white px-3 py-2"><option value="">All categories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
 
-        {error && <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+        {showFilters && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-200 bg-white p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <span className="font-bold text-zinc-600 dark:text-zinc-300">Availability:</span>
+            {[
+              { id: "all", label: "All items" },
+              { id: "in_stock", label: "Hide unavailable" },
+              { id: "available", label: "Available now" },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setAvailabilityFilter(opt.id)}
+                className={`rounded-full px-3 py-1 font-bold transition ${availabilityFilter === opt.id ? "bg-orange-600 text-white" : "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-200"
+                  }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-        <div className="mt-5 grid gap-7 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <section>
-            {categories.length > 0 && <div className="flex gap-4 overflow-x-auto pb-2">
-              <button onClick={() => setSelectedCategory("")} className="flex min-w-[76px] flex-col items-center gap-2 text-center text-[11px] font-semibold"><span className={`grid h-16 w-16 place-items-center rounded-full ${!selectedCategory ? "bg-[#ffe1bd] text-[#f45b0b]" : "bg-[#fff4e7] text-[#9a5a2e]"}`}><ShoppingBasket size={28} /></span>All items</button>
-              {categories.map((category, index) => <button key={category.id} onClick={() => setSelectedCategory(category.id)} className="flex min-w-[76px] flex-col items-center gap-2 text-center text-[11px] font-semibold"><span className={`grid h-16 w-16 place-items-center rounded-full ${selectedCategory === category.id ? "bg-[#ffe1bd] text-[#f45b0b]" : index % 2 ? "bg-[#fff7eb] text-[#a26334]" : "bg-[#fff0dc] text-[#a26334]"}`}><ShoppingBasket size={26} /></span><span className="line-clamp-2">{category.name}</span></button>)}
-            </div>}
-            <div className="mt-5 flex items-center justify-between"><h2 className="border-l-4 border-[#f45b0b] pl-3 text-xl font-extrabold">Popular Products</h2>{selectedCategory && <button onClick={() => setSelectedCategory("")} className="text-xs font-bold text-[#e66d11]">See all <ArrowRight size={14} className="ml-1 inline" /></button>}</div>
-            {loading ? <div className="mt-10 flex justify-center text-[#e66d11]"><LoaderCircle className="animate-spin" /></div> : visibleProducts.length ? <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {visibleProducts.map((product) => {
-                const prices = (product.branchProducts || []).map((row) => Number(row.price || 0));
-                const lowest = prices.length ? Math.min(...prices) : null;
-                const limited = (product.branchProducts || []).some((row) => row.availabilityStatus === "limited");
-                return <article key={product.id} className="overflow-hidden rounded-2xl border border-[#eee6df] bg-white shadow-[0_3px_12px_rgba(48,32,18,.06)]">
-                  {product.image ? <img src={product.image} alt={product.name} className="h-28 w-full object-contain p-2 sm:h-36" /> : <div className="grid h-28 place-items-center bg-gradient-to-br from-[#fff4e7] to-[#fffaf4] text-[#e5a067] sm:h-36"><ShoppingBasket size={34} /></div>}
-                  <div className="p-3 sm:p-4"><p className="text-[10px] font-semibold text-[#858d86]">{product.category?.name || "Essentials"}{product.unit ? ` · ${product.unit}` : ""}</p><h2 className="mt-1 min-h-10 text-sm font-bold leading-5 sm:text-base">{product.name}</h2>{product.brand && <p className="mt-0.5 truncate text-xs text-[#737b74]">{product.brand}</p>}
-                    <div className="mt-2 text-sm font-extrabold text-[#e66d11]">{lowest == null ? "Price confirmed" : money(lowest)}</div><button onClick={() => addProduct(product)} className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#f45b0b] text-xs font-bold text-white shadow-sm transition hover:bg-[#df4e05] sm:text-sm" aria-label={`Add ${product.name}`}><ShoppingCart size={16} /> Add to Cart</button>
-                    <p className="mt-2 text-[11px] leading-4 text-[#777f78]">{limited ? "Limited availability · confirmation required" : "Branch availability is confirmed after checkout"}</p>
+        {error && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button>
+          </div>
+        )}
+
+        {/* Horizontal Circular Category Icons */}
+        <section className="mt-3 overflow-x-auto pb-1.5">
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => setCategoryId("")}
+              className="flex w-[62px] shrink-0 flex-col items-center gap-1 text-center"
+            >
+              <span
+                className={`grid h-11 w-11 place-items-center rounded-full border-2 text-lg transition ${categoryId === "" ? "border-orange-500 bg-zinc-100 shadow-sm dark:bg-orange-950/40" : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+                  }`}
+              >
+                ✨
+              </span>
+              <span className={`text-[10px] font-bold leading-tight ${categoryId === "" ? "text-orange-600" : ""}`}>
+                All
+              </span>
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategoryId(cat.id)}
+                className="flex w-[62px] shrink-0 flex-col items-center gap-1 text-center"
+              >
+                <span
+                  className={`grid h-11 w-11 place-items-center overflow-hidden rounded-full border-2 bg-white text-lg transition dark:bg-zinc-900 ${categoryId === cat.id ? "border-orange-500 shadow-sm" : "border-zinc-200 dark:border-zinc-800"
+                    }`}
+                >
+                  {cat.image ? (
+                    <img src={cat.image} alt={cat.name} className="h-full w-full object-cover" />
+                  ) : (
+                    categoryIconEmoji(cat.name)
+                  )}
+                </span>
+                <span className={`line-clamp-2 text-[10px] font-bold leading-tight ${categoryId === cat.id ? "text-orange-600" : ""}`}>
+                  {cat.name}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Popular Products Header */}
+        <div className="mt-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="h-5 w-1 rounded-full bg-orange-600" />
+            <h3 className="text-base font-extrabold">
+              {categoryId ? categories.find((c) => c.id === categoryId)?.name || "Products" : "Popular Products"}
+            </h3>
+          </div>
+          {filteredProducts.length > 12 && (
+            <button
+              type="button"
+              onClick={() => setShowAllProducts((s) => !s)}
+              className="inline-flex items-center gap-1 text-xs font-extrabold text-orange-600"
+            >
+              {showAllProducts ? "Show Less" : "See All"} <ArrowRight size={14} />
+            </button>
+          )}
+        </div>
+
+        {/* Product Grid */}
+        {loading ? (
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div key={n} className="h-56 animate-pulse rounded-2xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900" />
+            ))}
+          </div>
+        ) : visibleProducts.length === 0 ? (
+          <div className="mt-4 rounded-3xl border border-zinc-200 bg-white p-8 text-center dark:border-zinc-800 dark:bg-zinc-900">
+            <p className="text-sm font-bold">No catalogue products matched your search.</p>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Use Request Anything below and our shopping agents will source it for you.</p>
+            <button
+              type="button"
+              onClick={() => setRequestOpen(true)}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-orange-600 px-5 py-2.5 text-xs font-extrabold text-white"
+            >
+              Request Anything <ArrowRight size={14} />
+            </button>
+          </div>
+        ) : (
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {visibleProducts.map((product) => {
+              const variants = getProductVariants(product);
+              const hasVariants = variants.length > 0;
+              const price = lowestPriceKobo(product);
+              const avail = availabilityInfo(product);
+              const inCart = !hasVariants ? cart.find((c) => c.productId === product.id && !c.variantId) : null;
+              const variantCartCount = hasVariants
+                ? cart.filter((c) => c.productId === product.id).reduce((sum, c) => sum + Number(c.quantity || 1), 0)
+                : 0;
+              const disabled = avail.status === "unavailable";
+              return (
+                <article
+                  key={product.id}
+                  className="flex flex-col justify-between overflow-hidden rounded-2xl border border-zinc-200 bg-white p-2 shadow-sm transition hover:border-orange-400 dark:border-zinc-800 dark:bg-zinc-900"
+                >
+                  <button
+                    type="button"
+                    onClick={() => openProductModal(product)}
+                    className="text-left"
+                  >
+                    <div className="relative h-24 w-full overflow-hidden rounded-xl bg-zinc-50 dark:bg-zinc-800">
+                      {product.image ? (
+                        <img src={product.image} alt={product.name} className="h-full w-full object-contain p-1.5" />
+                      ) : (
+                        <div className="grid h-full w-full place-items-center text-2xl">🛍️</div>
+                      )}
+                      <span className={`absolute left-1 top-1 rounded-full px-1.5 py-0.5 text-[8.5px] font-extrabold ${avail.tone}`}>
+                        {avail.label}
+                      </span>
+                      {hasVariants && (
+                        <span className="absolute bottom-1 right-1 rounded-full bg-zinc-900/80 px-1.5 py-0.5 text-[8.5px] font-bold text-white">
+                          {variants.length} sizes
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="mt-1.5 line-clamp-2 text-[11px] font-extrabold leading-snug sm:text-xs">
+                      {product.name}
+                    </h4>
+                    <p className="mt-0.5 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                      {hasVariants ? `${variants.length} options` : product.unit}{product.brand ? ` · ${product.brand}` : ""}
+                    </p>
+                    <p className="mt-1 text-xs font-extrabold text-orange-600 sm:text-sm">
+                      {price > 0 ? `${hasVariants ? "From " : ""}${naira(price)}` : "Price on confirm"}
+                    </p>
+                  </button>
+
+                  <div className="mt-2">
+                    {hasVariants ? (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => openProductModal(product)}
+                        className={`flex h-8 w-full items-center justify-center gap-1 rounded-full px-2.5 text-[11px] font-extrabold shadow-sm transition disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800 ${
+                          variantCartCount > 0
+                            ? "border border-orange-500 bg-orange-50 text-orange-700 hover:bg-orange-100 dark:bg-orange-950/40 dark:text-orange-300"
+                            : "bg-orange-600 text-white hover:bg-orange-700"
+                        }`}
+                      >
+                        <ShoppingCart size={12} />
+                        {disabled ? "Unavailable" : variantCartCount > 0 ? `${variantCartCount} in Cart · Edit` : "Choose Size"}
+                      </button>
+                    ) : inCart ? (
+                      <div className="flex h-8 items-center justify-between rounded-full bg-zinc-100 px-1 dark:bg-zinc-800">
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(inCart.key, -1)}
+                          className="grid h-6 w-6 place-items-center rounded-full bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-white"
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <span className="text-[11px] font-extrabold">{inCart.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(inCart.key, 1)}
+                          className="grid h-6 w-6 place-items-center rounded-full bg-orange-600 text-white shadow-sm"
+                          aria-label="Increase quantity"
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => addCatalogueItem(product)}
+                        className="flex h-8 w-full items-center justify-center gap-1 rounded-full bg-orange-600 px-2.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-orange-700 disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800"
+                      >
+                        <ShoppingCart size={12} />
+                        {disabled ? "Unavailable" : "Add to Cart"}
+                      </button>
+                    )}
                   </div>
-                </article>;
-              })}
-            </div> : <div className="mt-5 rounded-2xl border border-dashed border-[#d8d9d2] bg-white p-10 text-center text-sm text-[#68716a]">No catalogue items match that search.</div>}
+                </article>
+              );
+            })}
+          </div>
+        )}
 
-            <form onSubmit={addCustom} className="mt-8 rounded-[1.5rem] border border-[#e9e8e2] bg-white p-5 sm:p-6">
-              <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-wider text-[#257644]">Request Anything</p><h2 className="mt-1 text-xl font-bold">Need something else?</h2><p className="mt-1 text-xs text-[#747c75]">Add a customer-authorised spending limit for each custom item.</p></div><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#eaf5ee] text-[#257644]"><Plus size={20} /></div></div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <input required value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} placeholder="Item name" className="h-11 rounded-xl border border-[#e8e7e0] px-3 text-sm outline-none focus:border-[#e66d11]" />
-                <input value={custom.brand} onChange={(e) => setCustom({ ...custom, brand: e.target.value })} placeholder="Preferred brand (optional)" className="h-11 rounded-xl border border-[#e8e7e0] px-3 text-sm outline-none focus:border-[#e66d11]" />
-                <input value={custom.quantity} onChange={(e) => setCustom({ ...custom, quantity: e.target.value })} type="number" min="0.001" step="0.001" placeholder="Quantity" className="h-11 rounded-xl border border-[#e8e7e0] px-3 text-sm outline-none focus:border-[#e66d11]" />
-                <input required value={custom.maximumBudget} onChange={(e) => setCustom({ ...custom, maximumBudget: e.target.value })} type="number" min="1" step="1" placeholder="Max item budget (₦)" className="h-11 rounded-xl border border-[#e8e7e0] px-3 text-sm outline-none focus:border-[#e66d11]" />
-                <input value={custom.description} onChange={(e) => setCustom({ ...custom, description: e.target.value })} placeholder="Description or size" className="h-11 rounded-xl border border-[#e8e7e0] px-3 text-sm outline-none focus:border-[#e66d11]" />
-                <input value={custom.image} onChange={(e) => setCustom({ ...custom, image: e.target.value })} placeholder="Image link (optional)" className="h-11 rounded-xl border border-[#e8e7e0] px-3 text-sm outline-none focus:border-[#e66d11]" />
-                <input value={custom.instructions} onChange={(e) => setCustom({ ...custom, instructions: e.target.value })} placeholder="Instructions (optional)" className="h-11 rounded-xl border border-[#e8e7e0] px-3 text-sm outline-none focus:border-[#e66d11] sm:col-span-2" />
-              </div>
-              <button className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#eaf5ee] px-4 py-2.5 text-sm font-bold text-[#257644] hover:bg-[#dceee1]"><Plus size={16} /> Add to this order</button>
-            </form>
-          </section>
-
-          <aside className="h-fit rounded-[1.5rem] border border-[#e9e8e2] bg-white p-5 shadow-[0_8px_30px_rgba(28,38,28,0.04)] lg:sticky lg:top-5">
-            <div className="flex items-center justify-between"><h2 className="text-lg font-bold">Your request</h2><span className="rounded-full bg-[#f4f3ef] px-2.5 py-1 text-xs font-bold">{cart.length}</span></div>
-            <div className="mt-4 max-h-[330px] space-y-3 overflow-auto">
-              {!cart.length ? <p className="rounded-xl bg-[#f8f7f3] p-5 text-center text-sm text-[#747c75]">Your basket is ready for essentials.</p> : cart.map((item) => <div key={item.productId || item.key} className="flex items-start gap-3 border-b border-[#f0efea] pb-3">
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{item.name}</p><p className="mt-0.5 text-xs text-[#747c75]">{item.custom ? `Budget up to ${money(item.maximumBudgetKobo)}` : "Price confirmed by selected branch"}</p><div className="mt-2 flex items-center gap-2"><button onClick={() => updateQuantity(item.productId || item.key, item.quantity - 1)} className="grid h-7 w-7 place-items-center rounded-lg border border-[#e8e7e0]">−</button><span className="min-w-5 text-center text-xs font-bold">{item.quantity}</span><button onClick={() => updateQuantity(item.productId || item.key, item.quantity + 1)} className="grid h-7 w-7 place-items-center rounded-lg border border-[#e8e7e0]">+</button><button onClick={() => removeItem(item)} className="ml-auto text-[#9a6259]" aria-label="Remove item"><Trash2 size={15} /></button></div></div>
-              </div>)}
+        {/* Request Anything Bottom Banner */}
+        <section className="mt-6 flex flex-col items-start justify-between gap-3 rounded-[22px] border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:flex-row sm:items-center sm:p-5">
+          <div className="flex items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white text-orange-600 shadow-sm dark:bg-zinc-800">
+              <ShoppingBag size={22} />
             </div>
-            <div className="mt-4"><label className="text-xs font-semibold text-[#606960]">Delivery address</label>{addresses.length ? <div className="relative mt-1.5"><select value={addressId} onChange={(e) => setAddressId(e.target.value)} className="h-11 w-full appearance-none rounded-xl border border-[#e8e7e0] bg-white px-3 pr-9 text-xs outline-none"><option value="">Choose an address</option>{addresses.map((address) => { const id = address._id || address.id; return <option key={id} value={id}>{address.label || "Address"} · {address.addressLine || address.formattedAddress}</option>; })}</select><ChevronDown className="pointer-events-none absolute right-3 top-3.5 text-[#737b74]" size={15} /></div> : <Link href="/profile/address" className="mt-2 block rounded-xl bg-[#fff3e8] p-3 text-xs font-semibold text-[#ba5a11]">Add a saved address to continue →</Link>}</div>
-            <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} placeholder="Shopping instructions (optional)" className="mt-3 w-full resize-none rounded-xl border border-[#e8e7e0] px-3 py-2.5 text-xs outline-none focus:border-[#e66d11]" />
-            <div className="mt-4 space-y-2 border-t border-[#efeee9] pt-4 text-xs"><div className="flex justify-between text-[#68716a]"><span>Estimated item budget</span><span className="font-semibold">{money(subtotalEstimate)}</span></div><p className="leading-5 text-[#7a827b]">Delivery and service fees are calculated for the selected branch and shown before payment.</p></div>
-            <button disabled={!cart.length || busy || !addresses.length} onClick={createOrder} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#f48525] text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? <LoaderCircle className="animate-spin" size={17} /> : <>Review and checkout <ArrowRight size={16} /></>}</button>
-          </aside>
-        </div>
+            <div>
+              <h3 className="text-sm font-extrabold">Can&apos;t find what you need?</h3>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">Request it and we&apos;ll get it for you in the same order.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRequestOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-orange-500 bg-white px-4 py-2 text-xs font-extrabold text-orange-600 transition hover:bg-orange-600 hover:text-white dark:bg-zinc-900"
+          >
+            Request Anything <ArrowRight size={14} />
+          </button>
+        </section>
       </div>
 
-      {review && <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true"><section className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#eaf5ee] text-[#257644]"><Check size={23} /></div><h2 className="mt-4 text-xl font-extrabold">Review your request</h2><p className="mt-1 text-sm text-[#68716a]">Order {review.order.orderReference}. Your shopping spend is capped at the authorised amount.</p><div className="mt-5 space-y-3 rounded-2xl bg-[#f8f7f3] p-4 text-sm"><div className="flex justify-between"><span>Authorised shopping budget</span><b>{money(review.order.authorisedShoppingBudget)}</b></div><div className="flex justify-between"><span>Shopping service fee</span><b>{money(review.order.serviceFee)}</b></div><div className="flex justify-between"><span>Delivery fee</span><b>{money(review.order.deliveryFee)}</b></div><div className="flex justify-between border-t border-[#e5e4de] pt-3 text-base font-extrabold"><span>Total payable</span><span>{money(review.totalKobo)}</span></div>{review.quote?.distanceMeters && <p className="text-[11px] text-[#778078]">Geographic distance estimate: {(review.quote.breakdown.distanceMeters / 1000).toFixed(1)} km</p>}</div><p className="mt-3 text-xs leading-5 text-[#778078]">Branch prices and availability can change during sourcing. We’ll ask you to approve any proposed changes before the Agent proceeds.</p><div className="mt-5 flex gap-3"><button onClick={() => setReview(null)} className="h-11 flex-1 rounded-xl border border-[#e4e3dd] text-sm font-semibold">Back</button><button onClick={payForOrder} disabled={busy} className="h-11 flex-1 rounded-xl bg-[#f48525] text-sm font-bold text-white">{busy ? "Opening payment…" : "Pay securely"}</button></div></section></div>}
+      {/* Floating Request Anything Button (always reachable without scrolling 20-30+ products) */}
+      {!requestOpen && !cartOpen && !selectedProduct && (
+        <button
+          type="button"
+          onClick={() => setRequestOpen(true)}
+          className={`fixed right-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-zinc-700/60 bg-zinc-900 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-zinc-900/20 transition hover:bg-orange-600 active:scale-95 ${cartCount > 0 ? "bottom-36 md:bottom-22" : "bottom-20 md:bottom-6"
+            }`}
+          aria-label="Request Anything on MelaChow Go"
+        >
+          <ShoppingBag size={14} className="text-orange-400" />
+          <span>MelaChow Request</span>
+        </button>
+      )}
+
+      {/* Floating Cart Bar safely above BottomNav */}
+      {cartCount > 0 && !cartOpen && (
+        <div className="fixed bottom-20 left-0 right-0 z-30 px-4 md:bottom-6">
+          <button
+            type="button"
+            onClick={() => setCartOpen(true)}
+            className="mx-auto flex w-full max-w-xl items-center justify-between rounded-full bg-orange-600 px-5 py-3.5 text-white shadow-xl shadow-orange-600/20 transition hover:bg-orange-700"
+          >
+            <span className="flex items-center gap-2 text-sm font-extrabold">
+              <span className="grid h-6 min-w-6 place-items-center rounded-full bg-white/20 px-1.5 text-xs">
+                {cartCount}
+              </span>
+              View Shopping Cart
+            </span>
+            <span className="inline-flex items-center gap-1 text-sm font-extrabold">
+              {naira(estimatedSubtotal)} <ArrowRight size={16} />
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Product Details & Multi-Variant Picker Modal (FoodDetailsModal style) */}
+      {selectedProduct && (() => {
+        const modalVariants = getProductVariants(selectedProduct);
+        const hasModalVariants = modalVariants.length > 0;
+        const selectedVariantCount = modalVariants.reduce((sum, v) => sum + Number(selectedVariantQty[v.id] || 0), 0);
+        const selectedVariantTotalKobo = modalVariants.reduce(
+          (sum, v) => sum + Number(selectedVariantQty[v.id] || 0) * Number(v.priceKobo || 0),
+          0
+        );
+        return (
+          <div
+            className="fixed inset-0 z-[999] flex items-end justify-center bg-black/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4"
+            onClick={() => setSelectedProduct(null)}
+          >
+            <div
+              className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl dark:bg-zinc-900 sm:rounded-3xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
+                <span className="text-xs font-bold text-orange-600">{selectedProduct.category?.name || "MelaChow Go Shop"}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedProduct(null)}
+                  className="grid h-8 w-8 place-items-center rounded-full bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100"
+                  aria-label="Close product modal"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-4">
+                <div className="grid h-40 place-items-center overflow-hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800">
+                  {selectedProduct.image ? (
+                    <img src={selectedProduct.image} alt={selectedProduct.name} className="h-full w-full object-contain p-3" />
+                  ) : (
+                    <span className="text-5xl">🛍️</span>
+                  )}
+                </div>
+
+                <h3 className="mt-3.5 text-lg font-extrabold text-zinc-900 dark:text-white">{selectedProduct.name}</h3>
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  {hasModalVariants ? `${modalVariants.length} sizes available` : selectedProduct.unit}
+                  {selectedProduct.brand ? ` · ${selectedProduct.brand}` : ""}
+                </p>
+
+                {!hasModalVariants && (
+                  <p className="mt-1.5 text-xl font-extrabold text-orange-600">
+                    {lowestPriceKobo(selectedProduct) > 0 ? naira(lowestPriceKobo(selectedProduct)) : "Price confirmed before purchase"}
+                  </p>
+                )}
+
+                {selectedProduct.description && (
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">{selectedProduct.description}</p>
+                )}
+
+                {/* Multi-Variant Selector */}
+                {hasModalVariants && (
+                  <div className="mt-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                        Select Sizes / Variants
+                      </p>
+                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                        Select 1 or more
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {modalVariants.map((variant) => {
+                        const qty = Number(selectedVariantQty[variant.id] || 0);
+                        const isPicked = qty > 0;
+                        const unavailable = variant.isAvailable === false;
+                        return (
+                          <div
+                            key={variant.id}
+                            onClick={() => !unavailable && toggleVariantSelection(variant)}
+                            role="button"
+                            tabIndex={unavailable ? -1 : 0}
+                            onKeyDown={(e) => {
+                              if (!unavailable && (e.key === "Enter" || e.key === " ")) {
+                                e.preventDefault();
+                                toggleVariantSelection(variant);
+                              }
+                            }}
+                            className={`flex items-center justify-between gap-3 rounded-2xl border p-3 transition ${
+                              unavailable
+                                ? "cursor-not-allowed border-zinc-200 bg-zinc-50 opacity-50 dark:border-zinc-800 dark:bg-zinc-800/40"
+                                : isPicked
+                                  ? "cursor-pointer border-orange-500 bg-orange-50/50 dark:border-orange-500/70 dark:bg-orange-950/25"
+                                  : "cursor-pointer border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border transition ${
+                                  isPicked
+                                    ? "border-orange-600 bg-orange-600 text-white"
+                                    : "border-zinc-300 bg-white dark:border-zinc-600 dark:bg-zinc-800"
+                                }`}
+                              >
+                                {isPicked && <Check size={12} strokeWidth={3} />}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-extrabold text-zinc-900 dark:text-white truncate">
+                                  {variant.label}
+                                </p>
+                                <p className="text-[11px] font-bold text-orange-600">
+                                  {unavailable ? "Unavailable" : naira(variant.priceKobo)}
+                                </p>
+                              </div>
+                            </div>
+
+                            {isPicked && !unavailable && (
+                              <div
+                                className="flex items-center gap-1.5 rounded-full bg-white px-1.5 py-1 shadow-xs border border-zinc-200 dark:border-zinc-700 dark:bg-zinc-800"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => adjustVariantQty(variant.id, -1)}
+                                  className="grid h-6 w-6 place-items-center rounded-full bg-zinc-100 text-zinc-800 dark:bg-zinc-700 dark:text-white"
+                                  aria-label={`Decrease ${variant.label} quantity`}
+                                >
+                                  <Minus size={11} />
+                                </button>
+                                <span className="w-5 text-center text-xs font-extrabold">{qty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => adjustVariantQty(variant.id, 1)}
+                                  className="grid h-6 w-6 place-items-center rounded-full bg-orange-600 text-white"
+                                  aria-label={`Increase ${variant.label} quantity`}
+                                >
+                                  <Plus size={11} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {!hasModalVariants && (selectedProduct.branchProducts || []).length > 0 && (
+                  <div className="mt-3 rounded-2xl bg-zinc-50 p-3 text-xs dark:bg-zinc-800">
+                    <p className="font-bold">Branch Availability</p>
+                    <div className="mt-1.5 space-y-1">
+                      {selectedProduct.branchProducts.map((bp) => (
+                        <div key={bp.id} className="flex items-center justify-between">
+                          <span className="text-zinc-600 dark:text-zinc-300">{bp.branch?.name || "Branch"}</span>
+                          <span className="font-bold">
+                            {naira(bp.price)} · {bp.availabilityStatus}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <label className="mt-4 block text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                  Item instructions (optional)
+                  <input
+                    value={productNote}
+                    onChange={(e) => setProductNote(e.target.value)}
+                    placeholder="e.g. Ripe ones only, or call if brand differs"
+                    className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-normal outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-800"
+                  />
+                </label>
+              </div>
+
+              {/* Sticky Modal Footer CTA */}
+              <div className="shrink-0 border-t border-zinc-100 bg-white px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+                {hasModalVariants ? (
+                  <button
+                    type="button"
+                    disabled={selectedVariantCount === 0}
+                    onClick={() => addSelectedVariantsToCart(selectedProduct, productNote)}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white shadow-sm hover:bg-orange-700 disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800"
+                  >
+                    <ShoppingCart size={16} />
+                    {selectedVariantCount > 0
+                      ? `Add ${selectedVariantCount} item${selectedVariantCount === 1 ? "" : "s"} · ${naira(selectedVariantTotalKobo)}`
+                      : "Select at least 1 size"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={availabilityInfo(selectedProduct).status === "unavailable"}
+                    onClick={() => {
+                      addCatalogueItem(selectedProduct, productNote);
+                      setSelectedProduct(null);
+                    }}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white shadow-sm hover:bg-orange-700 disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800"
+                  >
+                    <ShoppingCart size={16} /> Add to Cart
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Request Anything Full-Page Modal */}
+      {requestOpen && (
+        <form onSubmit={addCustomItem} className="fixed inset-0 z-[999] flex flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+          <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+            <div>
+              <p className="text-[10px] font-bold uppercase text-orange-600">MelaChow Go</p>
+              <h3 className="text-base font-extrabold">Request Anything</h3>
+            </div>
+            <button type="button" onClick={() => setRequestOpen(false)} aria-label="Close Request Anything" className="grid h-9 w-9 place-items-center rounded-full bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-4 py-4">
+            <div className="mx-auto max-w-lg space-y-3">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                Add custom items directly into your current shopping cart. Unused budget is refunded automatically.
+              </p>
+              <input
+                required
+                value={custom.itemName}
+                onChange={(e) => setCustom((c) => ({ ...c, itemName: e.target.value }))}
+                placeholder="Product name *"
+                className="h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+              <textarea
+                rows={2}
+                value={custom.description}
+                onChange={(e) => setCustom((c) => ({ ...c, description: e.target.value }))}
+                placeholder="Description (size, colour, flavour...)"
+                className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-sm outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  value={custom.quantity}
+                  onChange={(e) => setCustom((c) => ({ ...c, quantity: e.target.value }))}
+                  placeholder="Quantity *"
+                  className="h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+                />
+                <input
+                  required
+                  type="number"
+                  min="100"
+                  value={custom.maximumBudgetNaira}
+                  onChange={(e) => setCustom((c) => ({ ...c, maximumBudgetNaira: e.target.value }))}
+                  placeholder="Max budget (₦) *"
+                  className="h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+                />
+              </div>
+              <input
+                value={custom.preferredBrand}
+                onChange={(e) => setCustom((c) => ({ ...c, preferredBrand: e.target.value }))}
+                placeholder="Preferred brand (optional)"
+                className="h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-zinc-200 bg-zinc-50 p-3 text-xs font-bold dark:border-zinc-700 dark:bg-zinc-900">
+                <Camera size={16} className="text-orange-600" />
+                {custom.image ? "Photo attached (tap to change)" : "Add optional product photo"}
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleCustomPhoto(e.target.files?.[0])} />
+              </label>
+              <input
+                value={custom.instructions}
+                onChange={(e) => setCustom((c) => ({ ...c, instructions: e.target.value }))}
+                placeholder="Additional shopping instructions"
+                className="h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+            </div>
+          </div>
+          <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="mx-auto max-w-lg">
+              <button
+                type="submit"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white shadow-md shadow-orange-600/20"
+              >
+                Add Custom Item to Cart
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* Shopping Cart & Checkout Full-Page Modal */}
+      {cartOpen && (
+        <div className="fixed inset-0 z-[999] flex flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+          <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+            <div>
+              <p className="text-[10px] font-bold uppercase text-orange-600">MelaChow Go Shop</p>
+              <h3 className="text-base font-extrabold">
+                {review ? "Confirm & Pay" : `Your Shopping Cart (${cartCount})`}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setCartOpen(false); setReview(null); }}
+              aria-label="Close shopping cart"
+              className="grid h-9 w-9 place-items-center rounded-full bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-4 py-4">
+            <div className="mx-auto max-w-lg">
+
+              {!review ? (
+                <>
+                  {cart.length === 0 ? (
+                    <div className="py-10 text-center">
+                      <p className="text-sm font-bold">Your Go shopping cart is empty.</p>
+                      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Add essentials from the catalogue or request any custom item.</p>
+                    </div>
+                  ) : (
+                    <div className="mt-4 space-y-3">
+                      {cart.map((item) => (
+                        <div key={item.key} className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-sm font-extrabold">{item.itemName}</span>
+                              {item.variantLabel && (
+                                <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
+                                  {item.variantLabel}
+                                </span>
+                              )}
+                              {!item.productId && (
+                                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-orange-600 dark:bg-orange-950/60">Custom</span>
+                              )}
+                            </div>
+                            <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                              {item.productId
+                                ? `${naira(item.unitPriceKobo)} × ${item.quantity}`
+                                : `Qty ${item.quantity} · Max budget ${naira(item.maximumBudgetKobo)}`}
+                            </p>
+                            {item.instructions && <p className="mt-0.5 text-[11px] italic text-zinc-500 dark:text-zinc-400">{item.instructions}</p>}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" onClick={() => updateCartQty(item.key, -1)} className="grid h-7 w-7 place-items-center rounded-full border border-zinc-200 bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
+                              <Minus size={13} />
+                            </button>
+                            <span className="w-5 text-center text-xs font-extrabold">{item.quantity}</span>
+                            <button type="button" onClick={() => updateCartQty(item.key, 1)} className="grid h-7 w-7 place-items-center rounded-full bg-orange-600 text-white">
+                              <Plus size={13} />
+                            </button>
+                            <button type="button" onClick={() => setCart((p) => p.filter((x) => x.key !== item.key))} className="ml-1 text-red-500" aria-label="Remove item">
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+
+                      <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/60">
+                        <label className="flex items-center gap-1.5 text-xs font-extrabold">
+                          <MapPin size={14} className="text-orange-600" /> Delivery Address
+                        </label>
+                        {isGuest ? (
+                          <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-300">Sign in to choose a delivery address and complete checkout.</p>
+                        ) : addresses.length > 0 ? (
+                          <select
+                            value={addressId}
+                            onChange={(e) => setAddressId(e.target.value)}
+                            className="mt-2 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900"
+                          >
+                            {addresses.map((a) => (
+                              <option key={a.id || a._id} value={a.id || a._id}>
+                                {a.label ? `${a.label}: ` : ""}{a.addressLine || a.address}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <Link href="/profile/address" className="mt-2 inline-block text-xs font-extrabold text-orange-600 underline">
+                            Add a saved delivery address →
+                          </Link>
+                        )}
+                        <textarea
+                          rows={2}
+                          value={instructions}
+                          onChange={(e) => setInstructions(e.target.value)}
+                          placeholder="General shopping instructions (optional)"
+                          className="mt-2.5 w-full rounded-xl border border-zinc-200 bg-white p-2.5 text-xs outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between rounded-2xl bg-zinc-100 px-4 py-3 text-sm font-extrabold dark:bg-zinc-800">
+                        <span>Estimated Shopping Subtotal</span>
+                        <span className="text-orange-600">{naira(estimatedSubtotal)}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={prepareCheckout}
+                        className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white shadow-md shadow-orange-600/20 disabled:opacity-50"
+                      >
+                        {submitting ? <Loader2 size={18} className="animate-spin" /> : null}
+                        {isGuest ? "Sign in to Checkout" : "Review & Get Delivery Fee"}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-sm dark:border-zinc-800 dark:bg-zinc-800/60">
+                    <div className="flex justify-between py-1">
+                      <span className="text-zinc-600 dark:text-zinc-300">Authorised Shopping Budget</span>
+                      <span className="font-bold">{naira(review.order?.authorisedShoppingBudget)}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="text-zinc-600 dark:text-zinc-300">Shopping Service Fee</span>
+                      <span className="font-bold">{naira(review.order?.serviceFee)}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="text-zinc-600 dark:text-zinc-300">Delivery Fee</span>
+                      <span className="font-bold">{naira(review.order?.deliveryFee)}</span>
+                    </div>
+                    <div className="mt-2 flex justify-between border-t border-zinc-200 pt-2 text-base font-extrabold dark:border-zinc-700">
+                      <span>Total Payable</span>
+                      <span className="text-orange-600">{naira(review.totalKobo)}</span>
+                    </div>
+                    {review.quote?.distanceMeters != null && (
+                      <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        Estimated straight-line distance from fulfilment branch: {(Number(review.quote.distanceMeters) / 1000).toFixed(1)} km. Unused shopping funds are automatically refunded to your wallet.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-extrabold">Select Payment Method</p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("paystack")}
+                        className={`flex items-center gap-2 rounded-2xl border p-3 text-left text-xs font-bold transition ${paymentMethod === "paystack" ? "border-orange-500 bg-zinc-100 dark:bg-orange-950/40" : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800"
+                          }`}
+                      >
+                        <CreditCard size={16} className="text-orange-600" />
+                        <div>
+                          <p>Paystack</p>
+                          <p className="text-[10px] font-normal opacity-75">Card / Transfer</p>
+                        </div>
+                        {paymentMethod === "paystack" && <Check size={14} className="ml-auto text-orange-600" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("wallet")}
+                        className={`flex items-center gap-2 rounded-2xl border p-3 text-left text-xs font-bold transition ${paymentMethod === "wallet" ? "border-orange-500 bg-zinc-100 dark:bg-orange-950/40" : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800"
+                          }`}
+                      >
+                        <Wallet size={16} className="text-orange-600" />
+                        <div>
+                          <p>Wallet</p>
+                          <p className="text-[10px] font-normal opacity-75">{walletKobo != null ? naira(walletKobo) : "MelaChow Wallet"}</p>
+                        </div>
+                        {paymentMethod === "wallet" && <Check size={14} className="ml-auto text-orange-600" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setReview(null)}
+                      className="h-12 rounded-full border border-zinc-200 px-5 text-xs font-extrabold dark:border-zinc-700"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={payOrder}
+                      className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white shadow-md shadow-orange-600/20 disabled:opacity-50"
+                    >
+                      {submitting ? <Loader2 size={18} className="animate-spin" /> : null}
+                      Pay {naira(review.totalKobo)} →
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
