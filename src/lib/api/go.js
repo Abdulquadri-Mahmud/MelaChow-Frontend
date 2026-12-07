@@ -26,6 +26,7 @@ export const goApi = {
   verifyUnifiedPayment: (reference) => unwrap(client.post(`/payments/${encodeURIComponent(reference)}/verify`)),
   categories: () => unwrap(client.get("/shop/categories")),
   products: (params = {}) => unwrap(client.get("/shop/products", { params })),
+  quoteShopOrder: (payload) => unwrap(client.post("/shop/quote", payload)),
   createShopOrder: (payload) => unwrap(client.post("/shop/orders", payload)),
   initializeShopPayment: (orderId, payload = {}) => unwrap(client.post(`/shop/orders/${encodeURIComponent(orderId)}/payment`, payload)),
   verifyShopPayment: (reference) => unwrap(client.post(`/shop/payments/${encodeURIComponent(reference)}/verify`)),

@@ -465,6 +465,26 @@ export default function GoShopPage() {
     setCartOpen(true);
   };
 
+  const buildShopOrderItems = () =>
+    cart.map((item) =>
+      item.productId
+        ? {
+            productId: item.productId,
+            ...(item.variantId ? { variantId: item.variantId, variantLabel: item.variantLabel || item.unit } : {}),
+            quantity: item.quantity,
+            instructions: item.instructions || "",
+          }
+        : {
+            itemName: item.itemName,
+            description: item.description,
+            quantity: item.quantity,
+            preferredBrand: item.preferredBrand,
+            maximumBudgetKobo: String(item.maximumBudgetKobo),
+            image: item.image,
+            instructions: item.instructions,
+          }
+    );
+
   const prepareCheckout = async () => {
     if (isGuest) {
       const returnPath = "/go/shop?openCart=1";
@@ -481,24 +501,8 @@ export default function GoShopPage() {
     setSubmitting(true);
     setError("");
     try {
-      const idempotencyKey = `shop-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      const items = cart.map((item) => item.productId
-        ? {
-          productId: item.productId,
-          ...(item.variantId ? { variantId: item.variantId, variantLabel: item.variantLabel || item.unit } : {}),
-          quantity: item.quantity,
-          instructions: item.instructions || "",
-        }
-        : {
-          itemName: item.itemName,
-          description: item.description,
-          quantity: item.quantity,
-          preferredBrand: item.preferredBrand,
-          maximumBudgetKobo: String(item.maximumBudgetKobo),
-          image: item.image,
-          instructions: item.instructions,
-        });
-      const result = await goApi.createShopOrder({ idempotencyKey, addressId, items, instructions });
+      const items = buildShopOrderItems();
+      const result = await goApi.quoteShopOrder({ addressId, items, instructions });
       setReview(result);
     } catch (err) {
       const msg = err.response?.data?.message || "Could not prepare checkout. Please try again.";
@@ -510,11 +514,25 @@ export default function GoShopPage() {
   };
 
   const payOrder = async () => {
-    if (!review?.order?.id) return;
+    if (!review) return;
     setSubmitting(true);
     setError("");
     try {
-      const result = await goApi.initializeShopPayment(review.order.id, { paymentMethod });
+      let orderId = review.order?.id;
+      if (!orderId) {
+        const idempotencyKey =
+          review.idempotencyKey || `shop-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        const created = await goApi.createShopOrder({
+          idempotencyKey,
+          addressId,
+          items: buildShopOrderItems(),
+          instructions,
+        });
+        orderId = created.order?.id;
+        if (!orderId) throw new Error("Order could not be created.");
+        setReview((prev) => (prev ? { ...prev, idempotencyKey, order: created.order } : prev));
+      }
+      const result = await goApi.initializeShopPayment(orderId, { paymentMethod });
       if (result.payment?.authorizationUrl) {
         window.location.href = result.payment.authorizationUrl;
         return;
@@ -522,10 +540,12 @@ export default function GoShopPage() {
       if (result.payment?.paid) {
         setCart([]);
         try { window.localStorage.removeItem(CART_KEY); } catch { }
-        router.push(`/go/orders/${review.order.id}?type=shop`);
+        router.push(`/go/orders/${orderId}?type=shop`);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Could not initialize payment.");
+      const msg = err.response?.data?.message || err.message || "Could not initialize payment.";
+      setError(msg);
+      toast.error(msg);
       setSubmitting(false);
     }
   };
