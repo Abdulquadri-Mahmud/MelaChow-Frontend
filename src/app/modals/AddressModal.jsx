@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Home, Loader2, LocateFixed, MapPin, X } from "lucide-react";
+import { CheckCircle2, Loader2, LocateFixed, MapPin, Plus, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useApi } from "../context/ApiContext";
-import { normalizeUserAddresses } from "../lib/addressUtils";
+import { normalizeAddress, normalizeUserAddresses } from "../lib/addressUtils";
 import { getDeliveryPosition, reverseGeocodeWithOpenStreetMap } from "../lib/deliveryGeolocation";
+import AddressAutocomplete from "../components/AddressAutocomplete";
 
 const subscribe = () => () => {};
 const hasCoordinates = (address) =>
@@ -17,33 +18,77 @@ const hasCoordinates = (address) =>
   Number.isFinite(Number(address?.coordinates?.lng ?? address?.longitude));
 
 export default function AddressModal({ user, isOpen, setIsOpen }) {
+  const [showAddNew, setShowAddNew] = useState(false);
   const [addressLine, setAddressLine] = useState("");
   const [coordinates, setCoordinates] = useState(null);
   const [resolvedLocation, setResolvedLocation] = useState(null);
   const [locating, setLocating] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [saveMessage, setSaveMessage] = useState("");
+  const [switchingId, setSwitchingId] = useState(null);
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
   const { baseUrl } = useApi();
   const queryClient = useQueryClient();
-  const hasUsableAddress = user?.addresses?.some(hasCoordinates);
+
+  const savedAddresses = useMemo(() => {
+    const raw = Array.isArray(user?.addresses) ? user.addresses : [];
+    return raw
+      .map(normalizeAddress)
+      .sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)));
+  }, [user?.addresses]);
+
+  const hasUsableAddress = savedAddresses.some(hasCoordinates);
 
   useEffect(() => {
     document.body.style.overflow = isOpen ? "hidden" : "unset";
-    return () => { document.body.style.overflow = "unset"; };
+    return () => {
+      document.body.style.overflow = "unset";
+    };
   }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
+      setShowAddNew(false);
       setAddressLine("");
       setCoordinates(null);
       setResolvedLocation(null);
-      setSaveMessage("");
+      setSwitchingId(null);
+    } else if (savedAddresses.length === 0) {
+      setShowAddNew(true);
     }
-  }, [isOpen]);
+  }, [isOpen, savedAddresses.length]);
+
+  const switchDefaultAddress = async (addr) => {
+    const id = addr?._id || addr?.id;
+    if (!id || switchingId) return;
+    if (addr.isDefault) {
+      setIsOpen(false);
+      return;
+    }
+    setSwitchingId(id);
+    try {
+      const response = await axios.patch(
+        `${baseUrl}/user/auth/address/update-address`,
+        { isDefault: true },
+        { params: { addressId: id }, withCredentials: true, timeout: 20000 }
+      );
+      const addresses = response.data?.addresses || [];
+      queryClient.setQueryData(["userProfile"], (previous) =>
+        normalizeUserAddresses(previous ? { ...previous, addresses } : { ...user, addresses })
+      );
+      toast.success("Delivery location updated");
+      setIsOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["userProfile"] });
+      void queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Could not switch default address");
+    } finally {
+      setSwitchingId(null);
+    }
+  };
 
   const useCurrentLocation = async () => {
     setLocating(true);
+    setShowAddNew(true);
     try {
       const { coords } = await getDeliveryPosition();
       const pin = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
@@ -52,13 +97,13 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
         const location = await reverseGeocodeWithOpenStreetMap(pin);
         setResolvedLocation(location);
         setAddressLine(location.addressLine || "");
-        toast.success("Your location was found.");
+        toast.success("Location found");
       } catch {
         setResolvedLocation({ provider: "openstreetmap", locationSource: "device_gps" });
-        toast.success("Location captured. Type your exact street address.");
+        toast.success("GPS captured. Confirm your exact street address.");
       }
     } catch (error) {
-      toast.error(error.message, { duration: 7000 });
+      toast.error(error.message || "Could not get GPS location", { duration: 6000 });
     } finally {
       setLocating(false);
     }
@@ -66,7 +111,7 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
 
   const saveAddress = async () => {
     if (!coordinates) {
-      toast.error("Use your current location before saving.");
+      toast.error("Use your current location or search an address to pin GPS.");
       return;
     }
     if (!addressLine.trim()) {
@@ -75,35 +120,37 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
     }
 
     setLoading(true);
-    setSaveMessage("Saving your delivery location...");
     const toastId = toast.loading("Saving your delivery location...");
     try {
-      const response = await axios.post(`${baseUrl}/user/auth/address`, {
-        addressLine: addressLine.trim(),
-        city: resolvedLocation?.city || "",
-        state: resolvedLocation?.state || "",
-        coordinates,
-        provider: resolvedLocation?.provider || "openstreetmap",
-        providerPlaceId: resolvedLocation?.providerPlaceId || "",
-        formattedAddress: addressLine.trim(),
-        locationSource: resolvedLocation?.locationSource || "device_gps",
-        isDefault: true,
-      }, { withCredentials: true, timeout: 25000 });
+      const response = await axios.post(
+        `${baseUrl}/user/auth/address`,
+        {
+          addressLine: addressLine.trim(),
+          city: resolvedLocation?.city || "",
+          state: resolvedLocation?.state || "",
+          coordinates,
+          provider: resolvedLocation?.provider || "openstreetmap",
+          providerPlaceId: resolvedLocation?.providerPlaceId || "",
+          formattedAddress: addressLine.trim(),
+          locationSource: resolvedLocation?.locationSource || "device_gps",
+          isDefault: true,
+        },
+        { withCredentials: true, timeout: 25000 }
+      );
 
       const addresses = response.data?.addresses || [];
       queryClient.setQueryData(["userProfile"], (previous) =>
         normalizeUserAddresses(previous ? { ...previous, addresses } : { ...user, addresses })
       );
-      setSaveMessage("Location saved. Finding restaurants...");
       setIsOpen(false);
-      toast.success("Delivery location saved.", { id: toastId });
+      toast.success("Delivery location saved", { id: toastId });
       void queryClient.invalidateQueries({ queryKey: ["userProfile"] });
       void queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
     } catch (error) {
-      const message = error.code === "ECONNABORTED"
-        ? "Saving took too long. Please try again; your location is still available."
-        : error.response?.data?.message || "Failed to save your location. Try again.";
-      setSaveMessage(message);
+      const message =
+        error.code === "ECONNABORTED"
+          ? "Saving took too long. Please try again."
+          : error.response?.data?.message || "Failed to save your location. Try again.";
       toast.error(message, { id: toastId });
     } finally {
       setLoading(false);
@@ -115,7 +162,7 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
   return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[999999] flex items-end justify-center bg-black/55 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-[999999] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4">
           <motion.button
             type="button"
             aria-label="Close location dialog"
@@ -130,90 +177,162 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="location-title"
-            className="relative z-10 w-full overflow-hidden rounded-t-[28px] bg-white shadow-2xl dark:bg-slate-900 sm:max-w-md sm:rounded-[28px]"
-            initial={{ opacity: 0, y: 40, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 30, scale: 0.98 }}
-            transition={{ type: "spring", damping: 26, stiffness: 320 }}
+            className="relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white dark:bg-zinc-900 sm:max-w-md sm:rounded-3xl"
+            initial={{ opacity: 0, y: "100%" }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: "100%" }}
+            transition={{ type: "spring", damping: 28, stiffness: 320 }}
           >
-            <header className="relative bg-gradient-to-br from-orange-500 to-orange-600 px-6 pb-6 pt-7 text-center text-white">
+            {/* Mobile Drag Handle */}
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-zinc-200 dark:bg-zinc-700 sm:hidden" />
+
+            {/* Clean Flat Header */}
+            <header className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
+              <div>
+                <h2 id="location-title" className="text-base font-extrabold text-zinc-900 dark:text-white">
+                  Delivery Location
+                </h2>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Switch your default address or add a new spot
+                </p>
+              </div>
               {hasUsableAddress && (
-                <button type="button" onClick={() => setIsOpen(false)} className="absolute right-4 top-4 rounded-full bg-white/15 p-2" aria-label="Close">
-                  <X size={18} />
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Close"
+                  className="grid h-8 w-8 place-items-center rounded-full bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300"
+                >
+                  <X size={16} />
                 </button>
               )}
-              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white/20">
-                <MapPin size={25} />
-              </div>
-              <h2 id="location-title" className="mt-3 text-xl font-black">Set your delivery location</h2>
-              <p className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed text-orange-50">We’ll use your phone’s GPS to find restaurants and calculate delivery fees.</p>
             </header>
 
-            <div className="space-y-4 p-5 sm:p-6">
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {/* Saved Addresses Quick Switcher */}
+              {savedAddresses.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      Saved Addresses
+                    </p>
+                    {!showAddNew && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddNew(true)}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#FF6B00] hover:underline"
+                      >
+                        <Plus size={13} /> Add New
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    {savedAddresses.map((addr) => {
+                      const id = addr._id || addr.id;
+                      const isSwitching = switchingId === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={Boolean(switchingId)}
+                          onClick={() => switchDefaultAddress(addr)}
+                          className={`flex w-full items-start gap-2.5 rounded-2xl border p-3 text-left transition ${
+                            addr.isDefault
+                              ? "border-emerald-500/70 bg-emerald-50/40 dark:bg-emerald-500/10"
+                              : "border-zinc-200/80 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900"
+                          }`}
+                        >
+                          <div className="mt-0.5 shrink-0">
+                            {isSwitching ? (
+                              <Loader2 size={18} className="animate-spin text-[#FF6B00]" />
+                            ) : addr.isDefault ? (
+                              <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400" />
+                            ) : (
+                              <span className="block h-[18px] w-[18px] rounded-full border-2 border-zinc-300 dark:border-zinc-600" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
+                                {addr.addressLine}
+                              </p>
+                              {addr.isDefault && (
+                                <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                                  Default
+                                </span>
+                              )}
+                            </div>
+                            {(addr.city || addr.state) && (
+                              <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {[addr.city, addr.state].filter(Boolean).join(", ")}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Quick GPS Capture */}
               <button
                 type="button"
                 onClick={useCurrentLocation}
                 disabled={locating || loading}
-                className={`flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 text-sm font-black transition disabled:opacity-60 ${coordinates ? "bg-emerald-600 text-white" : "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"}`}
+                className={`flex h-11 w-full items-center justify-center gap-2 rounded-2xl text-xs font-extrabold transition disabled:opacity-60 ${
+                  coordinates
+                    ? "bg-emerald-600 text-white"
+                    : "bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900"
+                }`}
               >
-                {locating ? <Loader2 size={18} className="animate-spin" /> : coordinates ? <CheckCircle2 size={18} /> : <LocateFixed size={18} />}
-                {locating ? "Finding your location..." : coordinates ? "Location captured" : "Use my current location"}
+                {locating ? <Loader2 size={16} className="animate-spin" /> : coordinates ? <CheckCircle2 size={16} /> : <LocateFixed size={16} />}
+                {locating ? "Finding your location..." : coordinates ? "GPS pinned · Tap to refresh" : "Use my current location"}
               </button>
 
-              {coordinates && (
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-500/25 dark:bg-emerald-500/10">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white">
-                      <MapPin size={17} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">GPS coordinates</p>
-                      <p className="mt-0.5 truncate font-mono text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
-                        {Number(coordinates.lat).toFixed(6)}, {Number(coordinates.lng).toFixed(6)}
-                      </p>
-                    </div>
-                  </div>
-                  {Number.isFinite(Number(coordinates.accuracy)) && (
-                    <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[9px] font-black text-emerald-700 shadow-sm dark:bg-slate-800 dark:text-emerald-300">
-                      {Number(coordinates.accuracy) >= 1000
-                        ? `\u00B1${(Number(coordinates.accuracy) / 1000).toFixed(Number(coordinates.accuracy) >= 10000 ? 0 : 1)} km`
-                        : `\u00B1${Math.round(Number(coordinates.accuracy))} m`}
-                    </span>
+              {/* Add New Address Form */}
+              {showAddNew && (
+                <div className="space-y-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+                  {coordinates && (
+                    <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      ✓ GPS pinned ({Number(coordinates.lat).toFixed(5)}, {Number(coordinates.lng).toFixed(5)})
+                    </p>
                   )}
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                      <MapPin size={13} className="text-[#FF6B00]" />
+                      Street Address or Landmark *
+                    </label>
+                    <AddressAutocomplete
+                      value={addressLine}
+                      onChange={setAddressLine}
+                      onPlaceSelect={(place) => {
+                        if (place?.coordinates) setCoordinates(place.coordinates);
+                        setResolvedLocation(place);
+                        if (place?.addressLine) setAddressLine(place.addressLine);
+                      }}
+                      placeholder="Type street, house number, or area..."
+                      className="w-full resize-none rounded-xl border border-zinc-200 bg-white p-3 text-xs font-medium text-zinc-900 outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+                    />
+                  </div>
                 </div>
-              )}
-
-              <div className="space-y-2">
-                <label htmlFor="delivery-address" className="ml-1 text-[11px] font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Delivery address</label>
-                <div className="relative">
-                  <Home className="absolute left-4 top-4 text-zinc-400" size={17} />
-                  <textarea
-                    id="delivery-address"
-                    value={addressLine}
-                    onChange={(event) => setAddressLine(event.target.value)}
-                    placeholder={coordinates ? "Confirm or correct your exact street and entrance" : "Use your location to fill this address"}
-                    rows={3}
-                    className="w-full resize-none rounded-2xl border border-zinc-200 bg-zinc-50 py-3.5 pl-11 pr-4 text-sm font-medium text-zinc-900 outline-none transition focus:border-orange-500 focus:ring-4 focus:ring-orange-500/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  />
-                </div>
-                {coordinates && <p className="px-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">Check the address and add your house number, entrance, or landmark if needed.</p>}
-              </div>
-
-              <button
-                type="button"
-                onClick={saveAddress}
-                disabled={loading || !coordinates || !addressLine.trim()}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 px-4 py-4 text-sm font-black text-white shadow-lg shadow-orange-500/20 transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {loading ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
-                {loading ? "Saving location..." : "Save & find restaurants"}
-              </button>
-              {saveMessage && (
-                <p aria-live="polite" className={"text-center text-xs font-semibold " + (loading ? "text-orange-600 dark:text-orange-400" : "text-zinc-500 dark:text-zinc-400")}>
-                  {saveMessage}
-                </p>
               )}
             </div>
+
+            {showAddNew && (
+              <div className="shrink-0 border-t border-zinc-100 bg-white px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-zinc-800 dark:bg-zinc-900">
+                <button
+                  type="button"
+                  onClick={saveAddress}
+                  disabled={loading || locating || !coordinates || !addressLine.trim()}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] text-sm font-extrabold text-white transition hover:bg-[#e55f00] disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800"
+                >
+                  {loading ? <Loader2 size={17} className="animate-spin" /> : null}
+                  {loading ? "Saving..." : "Save & Set as Default"}
+                </button>
+              </div>
+            )}
           </motion.section>
         </div>
       )}
