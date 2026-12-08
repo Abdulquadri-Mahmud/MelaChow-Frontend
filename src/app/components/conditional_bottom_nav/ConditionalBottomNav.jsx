@@ -12,9 +12,19 @@ const HIDE_ON_ROUTES = [
   "/admin/auth", "/combo-details", "/food-details", "/orders",
 ];
 
-const isEditable = (element) =>
-  element instanceof HTMLElement &&
-  (["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName) || element.isContentEditable);
+const NON_KEYBOARD_INPUT_TYPES = new Set([
+  "checkbox", "radio", "file", "button", "submit", "reset", "range", "color", "image", "hidden",
+]);
+
+const isEditable = (element) => {
+  if (!(element instanceof HTMLElement)) return false;
+  if (element.isContentEditable || element.tagName === "TEXTAREA") return true;
+  if (element.tagName === "INPUT") {
+    const type = String(element.getAttribute("type") || "text").toLowerCase();
+    return !NON_KEYBOARD_INPUT_TYPES.has(type);
+  }
+  return false;
+};
 
 export default function ConditionalBottomNav() {
   const pathname = usePathname();

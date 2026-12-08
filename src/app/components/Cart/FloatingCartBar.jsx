@@ -25,9 +25,19 @@ function isAllowedRoute(pathname = "") {
   return false;
 }
 
-const isEditable = (el) =>
-  el instanceof HTMLElement &&
-  (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
+const NON_KEYBOARD_INPUT_TYPES = new Set([
+  "checkbox", "radio", "file", "button", "submit", "reset", "range", "color", "image", "hidden",
+]);
+
+const isEditable = (el) => {
+  if (!(el instanceof HTMLElement)) return false;
+  if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+  if (el.tagName === "INPUT") {
+    const type = String(el.getAttribute("type") || "text").toLowerCase();
+    return !NON_KEYBOARD_INPUT_TYPES.has(type);
+  }
+  return false;
+};
 
 export default function FloatingCartBar() {
   const pathname = usePathname();
