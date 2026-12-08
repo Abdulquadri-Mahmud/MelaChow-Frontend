@@ -168,6 +168,7 @@ export default function GoShopPage() {
   const [paymentMethod, setPaymentMethod] = useState("paystack");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [checkingOutStoreId, setCheckingOutStoreId] = useState(null);
   const setError = (msg) => {
     if (msg) toast.error(msg);
   };
@@ -598,6 +599,7 @@ export default function GoShopPage() {
     );
 
   const prepareCheckout = async (group = null) => {
+    if (submitting) return;
     if (isGuest) {
       const returnPath = "/go/shop?openCart=1";
       try { window.sessionStorage.setItem("melachow_post_login_redirect", returnPath); } catch {}
@@ -612,6 +614,7 @@ export default function GoShopPage() {
       toast.error("Add at least one item and select a saved delivery address.");
       return;
     }
+    setCheckingOutStoreId(targetGroup.storefrontId);
     setSubmitting(true);
     try {
       const items = buildShopOrderItems(targetGroup.items);
@@ -626,6 +629,7 @@ export default function GoShopPage() {
       toast.error(err.response?.data?.message || "Could not prepare checkout. Please try again.");
     } finally {
       setSubmitting(false);
+      setCheckingOutStoreId(null);
     }
   };
 
@@ -2065,26 +2069,29 @@ export default function GoShopPage() {
                             ))}
                           </div>
 
-                          {cartStorefrontGroups.length > 1 && (
-                            <div className="flex items-center justify-between gap-3 border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
-                              <div>
-                                <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Store Subtotal</p>
-                                <p className="text-sm font-extrabold text-zinc-900 dark:text-white tabular-nums">
-                                  {naira(group.subtotalKobo)}
-                                </p>
+                          {cartStorefrontGroups.length > 1 && (() => {
+                            const isStoreLoading = submitting && checkingOutStoreId === group.storefrontId;
+                            return (
+                              <div className="flex items-center justify-between gap-3 border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
+                                <div>
+                                  <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Store Subtotal</p>
+                                  <p className="text-sm font-extrabold text-zinc-900 dark:text-white tabular-nums">
+                                    {naira(group.subtotalKobo)}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isStoreLoading}
+                                  onClick={() => prepareCheckout(group)}
+                                  className="inline-flex h-10 items-center gap-1.5 rounded-full bg-orange-600 px-4 text-xs font-extrabold text-white transition hover:bg-orange-700 disabled:opacity-60"
+                                >
+                                  {isStoreLoading ? <Loader2 size={14} className="animate-spin" /> : null}
+                                  <span>{isStoreLoading ? "Calculating..." : "Checkout Store"}</span>
+                                  {!isStoreLoading && <ArrowRight size={14} />}
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => prepareCheckout(group)}
-                                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-orange-600 px-4 text-xs font-extrabold text-white transition hover:bg-orange-700 disabled:opacity-50"
-                              >
-                                {submitting ? <Loader2 size={14} className="animate-spin" /> : null}
-                                <span>Checkout Store</span>
-                                {!submitting && <ArrowRight size={14} />}
-                              </button>
-                            </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       ))}
 
