@@ -938,10 +938,10 @@ export default function GoShopPage() {
             <button
               type="button"
               onClick={() => setBrandFilter("")}
-              className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+              className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold transition ${
                 !brandFilter
-                  ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
-                  : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  ? "bg-orange-600 text-white"
+                  : "bg-white text-zinc-600 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300"
               }`}
             >
               All Brands
@@ -953,10 +953,10 @@ export default function GoShopPage() {
                   key={brand}
                   type="button"
                   onClick={() => setBrandFilter(active ? "" : brand)}
-                  className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                  className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold transition ${
                     active
-                      ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
-                      : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                      ? "bg-orange-600 text-white"
+                      : "bg-white text-zinc-600 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300"
                   }`}
                 >
                   {brand}
@@ -1101,10 +1101,10 @@ export default function GoShopPage() {
                       <button
                         type="button"
                         onClick={() => setBrandFilter("")}
-                        className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                           !brandFilter
-                            ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
-                            : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200"
+                            ? "bg-orange-600 text-white"
+                            : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
                         }`}
                       >
                         All Brands
@@ -1116,10 +1116,10 @@ export default function GoShopPage() {
                             key={brand}
                             type="button"
                             onClick={() => setBrandFilter(active ? "" : brand)}
-                            className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                            className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                               active
-                                ? "border-orange-600 bg-orange-600 text-white"
-                                : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-orange-300 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200"
+                                ? "bg-orange-600 text-white"
+                                : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
                             }`}
                           >
                             {brand}
@@ -1200,7 +1200,7 @@ export default function GoShopPage() {
                 <button
                   type="button"
                   onClick={() => setShowFilters(false)}
-                  className="h-11 flex-1 rounded-full bg-orange-600 text-xs font-extrabold text-white shadow-md shadow-orange-600/20 transition hover:bg-orange-700"
+                  className="h-11 flex-1 rounded-full bg-orange-600 text-xs font-extrabold text-white transition hover:bg-orange-700"
                 >
                   Show {selectedMarket ? marketFilteredCount : filteredProducts.length}{" "}
                   {(selectedMarket ? marketFilteredCount : filteredProducts.length) === 1 ? "Product" : "Products"}
@@ -1350,8 +1350,133 @@ export default function GoShopPage() {
             ) : (
               groupedMarketCategories.map((group) => {
                 const isSingleCategorySelected = Boolean(categoryId);
+                const isBrandSelected = Boolean(brandFilter);
+
+                // Render a single product tile (either horizontal snap card or full-width 3-col grid tile)
+                const renderProductTile = (product, horizontal = false) => {
+                  const variants = getProductVariants(product);
+                  const hasVariants = variants.length > 0;
+                  const price = lowestPriceKobo(product);
+                  const avail = availabilityInfo(product);
+                  const inCart = !hasVariants ? cart.find((c) => c.productId === product.id && !c.variantId) : null;
+                  const variantCartCount = hasVariants
+                    ? cart.filter((c) => c.productId === product.id).reduce((sum, c) => sum + Number(c.quantity || 1), 0)
+                    : 0;
+                  const totalQtyInCart = hasVariants ? variantCartCount : Number(inCart?.quantity || 0);
+                  const unavailable = avail.status === "unavailable";
+
+                  const handleQuickAdd = (e) => {
+                    e.stopPropagation();
+                    if (unavailable) return;
+                    if (hasVariants) {
+                      openProductModal(product);
+                    } else {
+                      addCatalogueItem(product);
+                      toast.success(`Added ${product.name}`);
+                    }
+                  };
+
+                  return (
+                    <article
+                      key={product.id}
+                      onClick={() => openProductModal(product)}
+                      className={`group min-w-0 cursor-pointer rounded-xl bg-white p-1 transition dark:bg-zinc-900 ${
+                        horizontal ? "w-[31%] min-w-[106px] max-w-[136px] shrink-0 snap-start" : "w-full"
+                      }`}
+                    >
+                      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-zinc-50 dark:bg-zinc-800/80">
+                        {product.image ? (
+                          <img
+                            src={product.image}
+                            alt={product.name}
+                            className="h-full w-full object-contain p-1 transition-transform duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="grid h-full w-full place-items-center text-xl">🛍️</div>
+                        )}
+
+                        {/* Compact floating + quick-add button (neutral) or -/qty/+ stepper */}
+                        {!hasVariants && totalQtyInCart > 0 ? (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute bottom-1 right-1 inline-flex h-6 items-center gap-0.5 rounded-full bg-orange-600 px-0.5 text-white"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(product.id, -1)}
+                              aria-label={`Decrease ${product.name}`}
+                              className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/20 active:scale-90"
+                            >
+                              <Minus size={11} strokeWidth={2.75} />
+                            </button>
+                            <span className="min-w-[12px] text-center text-[10px] font-extrabold tabular-nums">
+                              {totalQtyInCart}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={unavailable}
+                              onClick={() => updateCartQty(product.id, 1)}
+                              aria-label={`Increase ${product.name}`}
+                              className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/20 active:scale-90 disabled:opacity-40"
+                            >
+                              <Plus size={11} strokeWidth={2.75} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={unavailable}
+                            onClick={handleQuickAdd}
+                            aria-label={`Add ${product.name}`}
+                            className={`absolute bottom-1 right-1 grid h-7 w-7 place-items-center rounded-full transition active:scale-90 disabled:opacity-40 ${
+                              totalQtyInCart > 0
+                                ? "bg-orange-600 text-white"
+                                : "bg-white text-zinc-900 hover:bg-zinc-50 dark:bg-zinc-900 dark:text-white"
+                            }`}
+                          >
+                            {totalQtyInCart > 0 ? (
+                              <span className="text-[11px] font-extrabold">{totalQtyInCart}</span>
+                            ) : (
+                              <Plus size={14} strokeWidth={2.5} />
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="mt-1.5 px-0.5">
+                        <p className="truncate text-[11px] font-extrabold text-zinc-900 dark:text-white tabular-nums sm:text-xs">
+                          {price > 0 ? naira(price) : "Confirm"}
+                        </p>
+                        <h4 className="mt-0.5 line-clamp-2 min-h-[26px] text-[10.5px] font-medium leading-tight text-zinc-600 dark:text-zinc-300 sm:text-xs">
+                          {product.name}
+                        </h4>
+                      </div>
+                    </article>
+                  );
+                };
+
+                // Group items by brand inside this category when browsing All Brands
+                const brandMap = new Map();
+                const unbranded = [];
+                if (!isBrandSelected) {
+                  for (const item of group.items) {
+                    const b = String(item.brand || "").trim();
+                    if (!b) {
+                      unbranded.push(item);
+                    } else {
+                      const key = b.toLowerCase();
+                      if (!brandMap.has(key)) brandMap.set(key, { name: b, items: [] });
+                      brandMap.get(key).items.push(item);
+                    }
+                  }
+                }
+                const brandSubgroups = Array.from(brandMap.values()).sort((a, b) =>
+                  a.name.localeCompare(b.name)
+                );
+                const hasBrandsInCategory = !isBrandSelected && brandSubgroups.length > 0;
+
                 return (
-                <section key={group.id} className="space-y-2">
+                <section key={group.id} className="space-y-3">
                   {!isSingleCategorySelected && (
                     <div className="flex items-center justify-between px-0.5">
                       <h3 className="text-sm font-extrabold tracking-tight text-zinc-900 dark:text-white sm:text-base">
@@ -1368,107 +1493,63 @@ export default function GoShopPage() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
-                    {group.items.map((product) => {
-                      const variants = getProductVariants(product);
-                      const hasVariants = variants.length > 0;
-                      const price = lowestPriceKobo(product);
-                      const avail = availabilityInfo(product);
-                      const inCart = !hasVariants ? cart.find((c) => c.productId === product.id && !c.variantId) : null;
-                      const variantCartCount = hasVariants
-                        ? cart.filter((c) => c.productId === product.id).reduce((sum, c) => sum + Number(c.quantity || 1), 0)
-                        : 0;
-                      const totalQtyInCart = hasVariants ? variantCartCount : Number(inCart?.quantity || 0);
-                      const unavailable = avail.status === "unavailable";
-
-                      const handleQuickAdd = (e) => {
-                        e.stopPropagation();
-                        if (unavailable) return;
-                        if (hasVariants) {
-                          openProductModal(product);
-                        } else {
-                          addCatalogueItem(product);
-                          toast.success(`Added ${product.name}`);
-                        }
-                      };
-
-                      return (
-                        <article
-                          key={product.id}
-                          onClick={() => openProductModal(product)}
-                          className="group min-w-0 cursor-pointer rounded-xl bg-white p-1 transition dark:bg-zinc-900"
-                        >
-                          <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-zinc-50 dark:bg-zinc-800/80">
-                            {product.image ? (
-                              <img
-                                src={product.image}
-                                alt={product.name}
-                                className="h-full w-full object-contain p-1 transition-transform duration-300 group-hover:scale-105"
-                              />
-                            ) : (
-                              <div className="grid h-full w-full place-items-center text-xl">🛍️</div>
-                            )}
-
-                            {/* Compact floating + quick-add button or -/qty/+ stepper */}
-                            {!hasVariants && totalQtyInCart > 0 ? (
-                              <div
-                                onClick={(e) => e.stopPropagation()}
-                                className="absolute bottom-1 right-1 inline-flex h-6 items-center gap-0.5 rounded-full bg-[#FF6B00] px-0.5 text-white"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => updateCartQty(product.id, -1)}
-                                  aria-label={`Decrease ${product.name}`}
-                                  className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/20 active:scale-90"
-                                >
-                                  <Minus size={11} strokeWidth={2.75} />
-                                </button>
-                                <span className="min-w-[12px] text-center text-[10px] font-extrabold tabular-nums">
-                                  {totalQtyInCart}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={unavailable}
-                                  onClick={() => updateCartQty(product.id, 1)}
-                                  aria-label={`Increase ${product.name}`}
-                                  className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/20 active:scale-90 disabled:opacity-40"
-                                >
-                                  <Plus size={11} strokeWidth={2.75} />
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={unavailable}
-                                onClick={handleQuickAdd}
-                                aria-label={`Add ${product.name}`}
-                                className={`absolute bottom-1 right-1 grid h-7 w-7 place-items-center rounded-full transition active:scale-90 disabled:opacity-40 ${
-                                  totalQtyInCart > 0
-                                    ? "bg-[#FF6B00] text-white"
-                                    : "border border-zinc-200/80 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
-                                }`}
-                              >
-                                {totalQtyInCart > 0 ? (
-                                  <span className="text-[11px] font-extrabold">{totalQtyInCart}</span>
-                                ) : (
-                                  <Plus size={14} strokeWidth={2.5} />
-                                )}
-                              </button>
-                            )}
+                  {isBrandSelected ? (
+                    /* Selected Brand -> Vertical 3-per-row grid */
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
+                      {group.items.map((product) => renderProductTile(product, false))}
+                    </div>
+                  ) : hasBrandsInCategory ? (
+                    /* Under Category (All Brands) -> Brand subsections with horizontal product rows */
+                    <div className="space-y-3">
+                      {brandSubgroups.map((bg) => (
+                        <div key={`${group.id}-brand-${bg.name}`} className="space-y-1.5">
+                          <div className="flex items-center justify-between px-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setBrandFilter(bg.name)}
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 hover:text-orange-600 dark:text-zinc-300"
+                            >
+                              <span>{bg.name}</span>
+                              <span className="text-[10px] font-semibold text-zinc-400">
+                                ({bg.items.length})
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setBrandFilter(bg.name)}
+                              className="text-[11px] font-bold text-orange-600 hover:underline"
+                            >
+                              See all
+                            </button>
                           </div>
-
-                          <div className="mt-1.5 px-0.5">
-                            <p className="truncate text-[11px] font-extrabold text-zinc-900 dark:text-white tabular-nums sm:text-xs">
-                              {price > 0 ? naira(price) : "Confirm"}
-                            </p>
-                            <h4 className="mt-0.5 line-clamp-2 min-h-[26px] text-[10.5px] font-medium leading-tight text-zinc-600 dark:text-zinc-300 sm:text-xs">
-                              {product.name}
-                            </h4>
+                          <div className="no-scrollbar flex snap-x gap-2 overflow-x-auto pb-1">
+                            {bg.items.map((product) => renderProductTile(product, true))}
                           </div>
-                        </article>
-                      );
-                    })}
-                  </div>
+                        </div>
+                      ))}
+
+                      {unbranded.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="px-0.5 text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                            More in {group.name}
+                          </p>
+                          <div className="no-scrollbar flex snap-x gap-2 overflow-x-auto pb-1">
+                            {unbranded.map((product) => renderProductTile(product, true))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : !isSingleCategorySelected ? (
+                    /* Unbranded Category under All -> Horizontal row */
+                    <div className="no-scrollbar flex snap-x gap-2 overflow-x-auto pb-1">
+                      {group.items.map((product) => renderProductTile(product, true))}
+                    </div>
+                  ) : (
+                    /* Single Unbranded Category selected -> Vertical 3-per-row grid */
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
+                      {group.items.map((product) => renderProductTile(product, false))}
+                    </div>
+                  )}
                 </section>
                 );
               })
@@ -1486,10 +1567,10 @@ export default function GoShopPage() {
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="mx-auto flex w-full max-w-xl items-center justify-between rounded-full bg-zinc-900 px-5 py-3.5 text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className="mx-auto flex w-full max-w-xl items-center justify-between rounded-full bg-orange-600 px-5 py-3.5 text-white transition hover:bg-orange-700"
           >
             <span className="flex items-center gap-2 text-sm font-extrabold">
-              <span className="grid h-6 min-w-6 place-items-center rounded-full bg-white/15 px-1.5 text-xs dark:bg-zinc-900/15">
+              <span className="grid h-6 min-w-6 place-items-center rounded-full bg-white/20 px-1.5 text-xs">
                 {cartCount}
               </span>
               View Shopping Cart
