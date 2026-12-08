@@ -417,7 +417,15 @@ export default function GoSendPage() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => (step === "quote" ? setStep("form") : router.push("/home"))}
+              onClick={() => {
+                if (step === "quote") {
+                  setStep("form");
+                } else if (typeof window !== "undefined" && window.history.length > 1) {
+                  router.back();
+                } else {
+                  router.push("/home");
+                }
+              }}
               className="grid h-8 w-8 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-[#FFE3CC] dark:bg-zinc-800 dark:text-zinc-100"
               aria-label="Back"
             >
