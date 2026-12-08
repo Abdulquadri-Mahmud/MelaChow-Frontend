@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import {
   AlertCircle,
   ArrowLeft,
@@ -96,7 +97,9 @@ export default function GoSendPage() {
   const draftHydratedRef = useRef(false);
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const setError = (msg) => {
+    if (msg) toast.error(msg);
+  };
 
   // Restore saved pickup/delivery addresses & draft fields on mount (and resume quote if returning from login)
   useEffect(() => {
@@ -373,6 +376,7 @@ export default function GoSendPage() {
       const res = await goApi.quoteSend(buildPayload());
       setQuote(res.quote);
       setStep("quote");
+      toast.success("Delivery quote ready!");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setError(err.response?.data?.message || "Could not calculate a delivery quote.");
@@ -447,13 +451,6 @@ export default function GoSendPage() {
       </header>
 
       <div className="mx-auto max-w-lg px-3 pt-3">
-        {error && (
-          <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-            <span>{error}</span>
-            <button type="button" onClick={() => setError("")}><X size={14} /></button>
-          </div>
-        )}
-
         {step === "form" ? (
           <form onSubmit={requestQuote} className="space-y-3">
             {/* Hero Banner with real /go/send-hero.jpg artwork */}

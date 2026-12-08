@@ -166,7 +166,9 @@ export default function GoShopPage() {
   const [paymentMethod, setPaymentMethod] = useState("paystack");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const setError = (msg) => {
+    if (msg) toast.error(msg);
+  };
 
   useEffect(() => {
     try {
@@ -525,21 +527,16 @@ export default function GoShopPage() {
       return;
     }
     if (!cart.length || !addressId) {
-      const msg = "Add at least one item and select a saved delivery address.";
-      setError(msg);
-      toast.error(msg);
+      toast.error("Add at least one item and select a saved delivery address.");
       return;
     }
     setSubmitting(true);
-    setError("");
     try {
       const items = buildShopOrderItems();
       const result = await goApi.quoteShopOrder({ addressId, items, instructions });
       setReview(result);
     } catch (err) {
-      const msg = err.response?.data?.message || "Could not prepare checkout. Please try again.";
-      setError(msg);
-      toast.error(msg);
+      toast.error(err.response?.data?.message || "Could not prepare checkout. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -548,7 +545,6 @@ export default function GoShopPage() {
   const payOrder = async () => {
     if (!review) return;
     setSubmitting(true);
-    setError("");
     try {
       let orderId = review.order?.id;
       if (!orderId) {
@@ -572,12 +568,11 @@ export default function GoShopPage() {
       if (result.payment?.paid) {
         setCart([]);
         try { window.localStorage.removeItem(CART_KEY); } catch { }
+        toast.success("Order placed!");
         router.push(`/go/orders/${orderId}?type=shop`);
       }
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || "Could not initialize payment.";
-      setError(msg);
-      toast.error(msg);
+      toast.error(err.response?.data?.message || err.message || "Could not initialize payment.");
       setSubmitting(false);
     }
   };
@@ -1085,13 +1080,6 @@ export default function GoShopPage() {
                 </button>
               </div>
             </div>
-          </div>
-        )}
-
-        {error && (
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-            <span>{error}</span>
-            <button type="button" onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button>
           </div>
         )}
 
@@ -1841,23 +1829,6 @@ export default function GoShopPage() {
                         <span>Estimated Shopping Subtotal</span>
                         <span className="text-orange-600">{naira(estimatedSubtotal)}</span>
                       </div>
-
-                      {error && (
-                        <div
-                          role="alert"
-                          className="flex items-start justify-between gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
-                        >
-                          <span className="leading-relaxed">{error}</span>
-                          <button
-                            type="button"
-                            onClick={() => setError("")}
-                            aria-label="Dismiss error"
-                            className="shrink-0 rounded-full p-0.5 hover:bg-rose-100 dark:hover:bg-rose-900/60"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      )}
                     </div>
                   )}
                 </>
@@ -2030,23 +2001,6 @@ export default function GoShopPage() {
                         </p>
                       )}
                     </div>
-
-                    {error && (
-                      <div
-                        role="alert"
-                        className="flex items-start justify-between gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200"
-                      >
-                        <span className="leading-relaxed">{error}</span>
-                        <button
-                          type="button"
-                          onClick={() => setError("")}
-                          aria-label="Dismiss error"
-                          className="shrink-0 rounded-full p-0.5 hover:bg-rose-100 dark:hover:bg-rose-900/60"
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
-                    )}
                   </div>
                 );
               })()}
