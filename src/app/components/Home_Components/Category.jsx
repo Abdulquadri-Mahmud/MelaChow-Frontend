@@ -69,9 +69,8 @@ export default function CategoryList() {
             <div className="flex items-center justify-between mb-2.5 px-1 sm:mb-4">
                 <div className="flex items-center gap-2.5 sm:gap-3">
                     <div className="relative">
-                        <div className="absolute inset-0 bg-orange-500/20 blur-lg rounded-full" />
-                        <div className="relative rounded-xl bg-orange-500 p-2 sm:rounded-2xl sm:p-2.5">
-                            <Flame className="h-5 w-5 fill-white/20 text-white sm:h-6 sm:w-6" />
+                        <div className="relative rounded-xl bg-zinc-100 p-2 text-orange-600 dark:bg-zinc-800 dark:text-orange-400 sm:rounded-2xl sm:p-2.5">
+                            <Flame className="h-5 w-5 sm:h-6 sm:w-6" />
                         </div>
                     </div>
                     <div>

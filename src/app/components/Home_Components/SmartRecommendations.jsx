@@ -237,7 +237,7 @@ export default function SmartRecommendations({ user }) {
                 nearbyVendorById={nearbyVendorById}
                 discoverySource="home_popular_nearby"
                 accentColor="text-orange-600"
-                accentBg="bg-orange-100 dark:bg-orange-500/20"
+                accentBg="bg-zinc-100 dark:bg-zinc-800"
             />
 
             {/* Time-aware recommendations; use curated/budget items if no tag matches. */}
@@ -254,7 +254,7 @@ export default function SmartRecommendations({ user }) {
                 customerAddress={customerAddress}
                 nearbyVendorById={nearbyVendorById}
                 accentColor="text-orange-600"
-                accentBg="bg-orange-100 dark:bg-orange-500/20"
+                accentBg="bg-zinc-100 dark:bg-zinc-800"
             />
         </div>
     );

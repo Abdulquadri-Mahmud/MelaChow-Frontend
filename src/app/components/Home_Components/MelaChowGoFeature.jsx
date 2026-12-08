@@ -1,60 +1,93 @@
 import Link from "next/link";
-import { ArrowRight, Package, ShoppingBasket } from "lucide-react";
+import Image from "next/image";
+import { ArrowRight, Send, ShoppingBag, ShoppingCart } from "lucide-react";
 
 const services = [
   {
     href: "/go/shop",
     title: "Shop",
-    description: "Everyday essentials, delivered to your doorstep.",
+    description: "Everyday essentials, delivered fast.",
     action: "Explore Shop",
     image: "/go/shop-card.jpg",
     imageAlt: "Fresh groceries ready for delivery",
-    icon: ShoppingBasket,
-    tone: "text-[#f45b0b]",
+    icon: ShoppingCart,
+    iconBg: "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100",
+    ctaTone: "text-[#FF6B00] dark:text-orange-400",
   },
   {
     href: "/go/send",
     title: "Send",
-    description: "Send your parcel from one location to another.",
+    description: "Send parcels across town with ease.",
     action: "Send a parcel",
     image: "/go/send-card.jpg",
     imageAlt: "Parcel boxes ready for delivery",
-    icon: Package,
-    tone: "text-[#74300e]",
+    icon: Send,
+    iconBg: "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100",
+    ctaTone: "text-zinc-800 dark:text-zinc-200",
   },
 ];
 
 export default function MelaChowGoFeature() {
   return (
-    <section className="overflow-hidden rounded-[24px] border border-[#ffe3ca] bg-[#fff5eb] p-3.5 shadow-[0_5px_20px_rgba(230,109,17,0.06)] sm:p-5">
-      <header className="mb-3 flex items-center gap-3 px-1">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#f45b0b] text-white shadow-sm">
-          <ShoppingBasket size={22} />
-        </span>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-extrabold tracking-tight text-[#171923] sm:text-2xl">MelaChow Go</h2>
-            <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">New</span>
+    <section className="overflow-hidden rounded-[16px] border border-zinc-200/80 bg-white p-2 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      <header className="mb-2 flex items-center justify-between gap-2 px-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">
+            <ShoppingBag size={14} />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-extrabold leading-none tracking-tight text-zinc-900 dark:text-zinc-100">
+                MelaChow Go
+              </h2>
+              <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-emerald-700 dark:bg-zinc-800 dark:text-emerald-400">
+                New
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
+              Get essentials &amp; send parcels with ease.
+            </p>
           </div>
-          <p className="mt-0.5 text-sm text-[#68351e]">More than food. Shop essentials and send parcels with ease.</p>
         </div>
+        <Link
+          href="/go/orders"
+          className="shrink-0 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[10px] font-extrabold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+        >
+          Orders
+        </Link>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {services.map(({ href, title, description, action, image, imageAlt, icon: Icon, tone }) => (
+      <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+        {services.map(({ href, title, description, action, image, imageAlt, icon: Icon, iconBg, ctaTone }) => (
           <Link
             key={href}
             href={href}
-            className="group relative isolate flex min-h-[150px] items-end overflow-hidden rounded-[22px] border border-white bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f45b0b] sm:min-h-[190px]"
+            className="group flex min-h-[88px] items-stretch overflow-hidden rounded-[13px] border border-zinc-200/80 bg-white shadow-xs transition hover:border-zinc-300 hover:shadow dark:border-zinc-800 dark:bg-zinc-800/95 sm:min-h-[100px]"
           >
-            <img src={image} alt={imageAlt} className="absolute inset-y-0 left-0 -z-20 h-full w-[58%] object-cover object-center sm:w-[56%]" />
-            <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white/0 via-white/40 to-white sm:from-transparent sm:via-white/65 sm:to-white" />
-            <div className="ml-auto flex w-[56%] flex-col justify-center px-3 py-3 sm:w-[57%] sm:px-4">
-              <span className={`mb-1 grid h-9 w-9 place-items-center rounded-full bg-[#fff1e3] ${tone}`}><Icon size={18} /></span>
-              <h3 className="text-lg font-extrabold text-[#171923] sm:text-xl">{title}</h3>
-              <p className="mt-0.5 text-[11px] leading-4 text-[#38322d] sm:text-sm sm:leading-5">{description}</p>
-              <span className={`mt-2 inline-flex items-center gap-1.5 text-xs font-extrabold ${tone} sm:text-sm`}>
-                {action}<ArrowRight size={15} className="transition group-hover:translate-x-1" />
+            <div className="relative w-[38%] shrink-0 overflow-hidden bg-zinc-100 dark:bg-zinc-900">
+              <Image
+                src={image}
+                alt={imageAlt}
+                fill
+                sizes="(max-width: 640px) 22vw, 14vw"
+                className="object-cover object-center transition-transform duration-300 group-hover:scale-105"
+              />
+              <div className="pointer-events-none absolute inset-y-0 right-0 w-4 bg-gradient-to-r from-transparent to-white dark:to-zinc-800/95" />
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col justify-center px-2 py-1.5">
+              <span className={`mb-1 grid h-6 w-6 place-items-center rounded-full shadow-sm ${iconBg}`}>
+                <Icon size={12} />
+              </span>
+              <h3 className="text-xs font-extrabold leading-tight text-[#4A1E0A] dark:text-zinc-100 sm:text-sm">
+                {title}
+              </h3>
+              <p className="mt-0.5 line-clamp-2 text-[9.5px] leading-[1.2] text-[#68351E]/85 dark:text-zinc-300">
+                {description}
+              </p>
+              <span className={`mt-1 inline-flex items-center gap-0.5 whitespace-nowrap text-[9.5px] font-extrabold leading-none ${ctaTone} sm:text-[10.5px]`}>
+                {action}
+                <ArrowRight size={10} className="shrink-0 transition group-hover:translate-x-0.5" />
               </span>
             </div>
           </Link>

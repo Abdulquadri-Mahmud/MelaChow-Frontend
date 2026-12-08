@@ -109,9 +109,9 @@ export default function HomeHeader({ onGuestLocationClick }) {
                 <motion.div
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  className="relative p-2 bg-orange-50/80 dark:bg-orange-500/10 rounded-xl hover:bg-orange-500 dark:hover:bg-orange-500 text-orange-600 dark:text-orange-400 hover:text-white transition-all border border-orange-200/70 dark:border-orange-500/25 hover:border-orange-500 group"
+                  className="relative p-2 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-all border border-zinc-200/80 dark:border-zinc-700 group"
                 >
-                  <ShoppingBag className="text-orange-600 dark:text-orange-400 group-hover:text-white transition-colors" size={17} />
+                  <ShoppingBag className="text-zinc-700 dark:text-zinc-200 transition-colors" size={17} />
                   <AnimatePresence>
                     {totalItems > 0 && (
                       <motion.span

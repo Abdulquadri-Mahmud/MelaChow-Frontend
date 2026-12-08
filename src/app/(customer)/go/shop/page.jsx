@@ -900,52 +900,6 @@ export default function GoShopPage() {
                 <div className="pointer-events-none absolute bottom-0 right-0 top-0 z-10 w-6 bg-gradient-to-l from-zinc-50 to-transparent dark:from-zinc-950 sm:w-12" />
 
                 <div className="no-scrollbar flex snap-x gap-3 overflow-x-auto overscroll-x-contain px-3 pb-2 pt-1 sm:gap-4 sm:px-4 sm:pt-2">
-                  {/* "All" tile matching Home Category tile */}
-                  <motion.button
-                    type="button"
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.4 }}
-                    whileHover={{ y: -5, scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => setCategoryId("")}
-                    className="group flex min-w-[64px] shrink-0 snap-center flex-col items-center gap-2 sm:min-w-[85px] sm:gap-3"
-                  >
-                    <div className="relative">
-                      <div
-                        className={`absolute inset-0 rounded-[22px] blur-xl transition-all duration-500 sm:rounded-[30px] ${
-                          categoryId === ""
-                            ? "scale-110 bg-orange-500/30 opacity-100"
-                            : "bg-orange-400/25 opacity-0 group-hover:scale-105 group-hover:opacity-100 dark:bg-orange-500/20"
-                        }`}
-                      />
-                      <div
-                        className={`relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-[22px] border text-2xl transition-all duration-300 sm:h-20 sm:w-20 sm:rounded-[28px] ${
-                          categoryId === ""
-                            ? "translate-y-[-2px] border-orange-400 bg-orange-500 text-white"
-                            : "border-orange-100/80 bg-white shadow-[0_5px_14px_rgba(249,115,22,0.14)] group-hover:border-orange-300 group-hover:shadow-[0_8px_18px_rgba(249,115,22,0.24)] dark:border-orange-500/20 dark:bg-zinc-900 dark:shadow-[0_5px_16px_rgba(0,0,0,0.32)] dark:group-hover:border-orange-400/60"
-                        }`}
-                      >
-                        <span>✨</span>
-                        {categoryId === "" && (
-                          <motion.div
-                            layoutId="activeGoCategoryDot"
-                            className="absolute right-2 top-2 z-10 h-2.5 w-2.5 rounded-full bg-white"
-                          />
-                        )}
-                      </div>
-                    </div>
-                    <span
-                      className={`max-w-[68px] text-center text-[10px] font-bold capitalize leading-tight transition-all duration-300 sm:max-w-[90px] sm:text-xs ${
-                        categoryId === ""
-                          ? "font-black text-orange-600"
-                          : "text-zinc-600 group-hover:text-zinc-900 dark:text-zinc-400 dark:group-hover:text-white"
-                      }`}
-                    >
-                      All
-                    </span>
-                  </motion.button>
-
                   {categories.map((cat, idx) => {
                     const active = categoryId === cat.id;
                     return (
@@ -954,10 +908,10 @@ export default function GoShopPage() {
                         type="button"
                         initial={{ opacity: 0, x: 20 }}
                         animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: (idx + 1) * 0.04, duration: 0.4 }}
+                        transition={{ delay: idx * 0.04, duration: 0.4 }}
                         whileHover={{ y: -5, scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
-                        onClick={() => setCategoryId(cat.id)}
+                        onClick={() => setCategoryId((prev) => (prev === cat.id ? "" : cat.id))}
                         className="group flex min-w-[64px] shrink-0 snap-center flex-col items-center gap-2 sm:min-w-[85px] sm:gap-3"
                       >
                         <div className="relative">
