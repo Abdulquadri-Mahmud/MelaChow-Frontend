@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { goApi } from "@/lib/api/go";
+import { sanitizeNigerianPhoneInput, validateNigerianPhone } from "@/lib/nigerianPhone";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import {
   getDeliveryPosition,
@@ -314,14 +315,17 @@ export default function GoSendPage() {
     setForm((f) => ({ ...f, parcelSize: sizeKey, lengthCm: preset.lengthCm, widthCm: preset.widthCm, heightCm: preset.heightCm }));
   };
 
+  const senderPhoneCheck = useMemo(() => validateNigerianPhone(form.senderPhone), [form.senderPhone]);
+  const recipientPhoneCheck = useMemo(() => validateNigerianPhone(form.recipientPhone), [form.recipientPhone]);
+
   const buildPayload = () => ({
     pickup: { address: form.pickupAddress.trim(), latitude: Number(form.pickupLat), longitude: Number(form.pickupLng) },
     destination: { address: form.destinationAddress.trim(), latitude: Number(form.destinationLat), longitude: Number(form.destinationLng) },
     senderName: form.senderName.trim(),
-    senderPhone: form.senderPhone.trim(),
+    senderPhone: senderPhoneCheck.normalized || form.senderPhone.trim(),
     pickupInstructions: form.pickupInstructions.trim(),
     recipientName: form.recipientName.trim(),
-    recipientPhone: form.recipientPhone.trim(),
+    recipientPhone: recipientPhoneCheck.normalized || form.recipientPhone.trim(),
     deliveryInstructions: form.deliveryInstructions.trim(),
     parcelDescription: form.parcelDescription.trim(),
     image: form.image || null,
@@ -342,6 +346,16 @@ export default function GoSendPage() {
     }
     if (!form.destinationLat || !form.destinationLng) {
       setError("Please select a delivery address suggestion or tap the GPS icon to pin delivery coordinates.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    if (!senderPhoneCheck.valid) {
+      setError("Please enter a valid 11-digit Nigerian sender phone number (e.g. 08012345678).");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    if (!recipientPhoneCheck.valid) {
+      setError("Please enter a valid 11-digit Nigerian recipient phone number (e.g. 08012345678).");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -527,7 +541,35 @@ export default function GoSendPage() {
               {form.pickupLat && <p className="mt-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">✓ Pickup coordinates pinned</p>}
               <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={form.senderName} onChange={(e) => setForm((f) => ({ ...f, senderName: e.target.value }))} placeholder="Sender's name *" className="h-10 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs outline-none focus:border-orange-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800" />
-                <input required value={form.senderPhone} onChange={(e) => setForm((f) => ({ ...f, senderPhone: e.target.value }))} placeholder="Sender's phone *" className="h-10 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs outline-none focus:border-orange-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800" />
+                <div>
+                  <div className={`flex h-10 items-center gap-1.5 rounded-xl border px-2.5 transition ${
+                    form.senderPhone && !senderPhoneCheck.valid
+                      ? "border-rose-400 bg-rose-50/40 dark:border-rose-500/60 dark:bg-rose-950/20"
+                      : senderPhoneCheck.valid
+                        ? "border-emerald-400 bg-white dark:border-emerald-500/60 dark:bg-zinc-800"
+                        : "border-zinc-200 bg-zinc-50 focus-within:border-orange-500 focus-within:bg-white dark:border-zinc-700 dark:bg-zinc-800"
+                  }`}>
+                    <span className="shrink-0 text-xs font-bold text-zinc-500">🇳🇬</span>
+                    <input
+                      required
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={14}
+                      value={form.senderPhone}
+                      onChange={(e) => setForm((f) => ({ ...f, senderPhone: sanitizeNigerianPhoneInput(e.target.value) }))}
+                      placeholder="08012345678 *"
+                      className="min-w-0 flex-1 bg-transparent text-xs font-semibold outline-none tabular-nums"
+                    />
+                    {senderPhoneCheck.valid ? (
+                      <CheckCircle2 size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    ) : form.senderPhone ? (
+                      <span className="shrink-0 text-[10px] font-bold text-zinc-400 tabular-nums">{senderPhoneCheck.digitCount}/11</span>
+                    ) : null}
+                  </div>
+                  {form.senderPhone && !senderPhoneCheck.valid && senderPhoneCheck.error && (
+                    <p className="mt-1 px-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400">{senderPhoneCheck.error}</p>
+                  )}
+                </div>
               </div>
               <input value={form.pickupInstructions} onChange={(e) => setForm((f) => ({ ...f, pickupInstructions: e.target.value }))} placeholder="Pickup instructions (optional)" className="mt-2 h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs outline-none focus:border-orange-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800" />
             </section>
@@ -608,7 +650,35 @@ export default function GoSendPage() {
               {form.destinationLat && <p className="mt-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">✓ Delivery destination pinned</p>}
               <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={form.recipientName} onChange={(e) => setForm((f) => ({ ...f, recipientName: e.target.value }))} placeholder="Recipient's name *" className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800" />
-                <input required value={form.recipientPhone} onChange={(e) => setForm((f) => ({ ...f, recipientPhone: e.target.value }))} placeholder="Recipient's phone *" className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800" />
+                <div>
+                  <div className={`flex h-10 items-center gap-1.5 rounded-xl border px-2.5 transition ${
+                    form.recipientPhone && !recipientPhoneCheck.valid
+                      ? "border-rose-400 bg-rose-50/40 dark:border-rose-500/60 dark:bg-rose-950/20"
+                      : recipientPhoneCheck.valid
+                        ? "border-emerald-400 bg-white dark:border-emerald-500/60 dark:bg-zinc-800"
+                        : "border-zinc-200 bg-white focus-within:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800"
+                  }`}>
+                    <span className="shrink-0 text-xs font-bold text-zinc-500">🇳🇬</span>
+                    <input
+                      required
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={14}
+                      value={form.recipientPhone}
+                      onChange={(e) => setForm((f) => ({ ...f, recipientPhone: sanitizeNigerianPhoneInput(e.target.value) }))}
+                      placeholder="08012345678 *"
+                      className="min-w-0 flex-1 bg-transparent text-xs font-semibold outline-none tabular-nums"
+                    />
+                    {recipientPhoneCheck.valid ? (
+                      <CheckCircle2 size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    ) : form.recipientPhone ? (
+                      <span className="shrink-0 text-[10px] font-bold text-zinc-400 tabular-nums">{recipientPhoneCheck.digitCount}/11</span>
+                    ) : null}
+                  </div>
+                  {form.recipientPhone && !recipientPhoneCheck.valid && recipientPhoneCheck.error && (
+                    <p className="mt-1 px-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400">{recipientPhoneCheck.error}</p>
+                  )}
+                </div>
               </div>
               <input value={form.deliveryInstructions} onChange={(e) => setForm((f) => ({ ...f, deliveryInstructions: e.target.value }))} placeholder="Delivery instructions (optional)" className="mt-2 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800" />
             </section>
