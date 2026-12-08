@@ -36,6 +36,14 @@ import {
 } from "@/app/lib/deliveryGeolocation";
 
 const naira = (kobo) => `₦${Math.round(Number(kobo || 0) / 100).toLocaleString()}`;
+const formatTime12h = (hhmm) => {
+  if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(String(hhmm || ""))) return "";
+  const [hStr, mStr] = String(hhmm).split(":");
+  let h = Number(hStr);
+  const suffix = h >= 12 ? "pm" : "am";
+  h = h % 12 || 12;
+  return `${h}:${mStr}${suffix}`;
+};
 const SIZE_PRESETS = {
   small: { label: "Small", lengthCm: 25, widthCm: 20, heightCm: 15 },
   medium: { label: "Medium", lengthCm: 45, widthCm: 35, heightCm: 25 },
@@ -97,6 +105,16 @@ export default function GoSendPage() {
   const draftHydratedRef = useRef(false);
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  const operatingStatus = policy?.operatingStatus || null;
+  const isSendClosed = Boolean(
+    policy && (!policy.pricingEnabled || (operatingStatus && !operatingStatus.isOpen))
+  );
+  const operatingWindowText =
+    operatingStatus?.openTime && operatingStatus?.closeTime
+      ? `${formatTime12h(operatingStatus.openTime)} – ${formatTime12h(operatingStatus.closeTime)} WAT`
+      : null;
+
   const setError = (msg) => {
     if (msg) toast.error(msg);
   };
@@ -343,6 +361,11 @@ export default function GoSendPage() {
   const requestQuote = async (e) => {
     e.preventDefault();
     setError("");
+    if (isSendClosed) {
+      setError(`MelaChow Go Send is currently closed.${operatingStatus?.nextOpenText ? ` ${operatingStatus.nextOpenText}.` : ""}`);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     if (!form.pickupLat || !form.pickupLng) {
       setError("Please select a pickup address suggestion or tap the GPS icon to pin pickup coordinates.");
       return;
@@ -379,6 +402,10 @@ export default function GoSendPage() {
       toast.success("Delivery quote ready!");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
+      const errStatus = err.response?.data?.operatingStatus;
+      if (errStatus) {
+        setPolicy((prev) => ({ ...(prev || {}), operatingStatus: errStatus }));
+      }
       setError(err.response?.data?.message || "Could not calculate a delivery quote.");
     } finally {
       setBusy(false);
@@ -386,6 +413,10 @@ export default function GoSendPage() {
   };
 
   const proceedToPayment = async () => {
+    if (isSendClosed) {
+      setError(`MelaChow Go Send is currently closed.${operatingStatus?.nextOpenText ? ` ${operatingStatus.nextOpenText}.` : ""}`);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -409,7 +440,11 @@ export default function GoSendPage() {
         router.push(`/auth/signin?redirect=${encodeURIComponent(returnPath)}`);
         return;
       }
-      setError(err.response?.data?.message || err.message || "Could not start payment.");
+      const errData = err.response?.data;
+      if (errData?.operatingStatus) {
+        setPolicy((prev) => ({ ...(prev || {}), operatingStatus: errData.operatingStatus }));
+      }
+      setError(errData?.message || err.message || "Could not start payment.");
       setBusy(false);
     }
   };
@@ -469,6 +504,30 @@ export default function GoSendPage() {
                 <div className="mt-2 h-1 w-16 rounded-full bg-[#FF6B00]" />
               </div>
             </section>
+
+            {/* Go Send Operating Hours Banner */}
+            {isSendClosed ? (
+              <section className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-900 dark:border-rose-900/50 dark:bg-rose-950/35 dark:text-rose-200">
+                <Clock size={17} className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-extrabold">Go Send is currently closed</p>
+                  <p className="mt-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                    {operatingStatus?.nextOpenText || "Parcel dispatch is unavailable right now."}
+                    {operatingWindowText && operatingStatus?.enforceOperatingHours !== false ? ` · Hours: ${operatingWindowText}` : ""}
+                  </p>
+                </div>
+              </section>
+            ) : operatingStatus ? (
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[11px] font-semibold text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <span>{operatingStatus.statusLabel || "Open now"}</span>
+                </span>
+                <span className="tabular-nums text-[10px] font-bold opacity-85">
+                  {operatingStatus.enforceOperatingHours === false ? "Available 24/7" : operatingWindowText || operatingStatus.nextOpenText}
+                </span>
+              </div>
+            ) : null}
 
             {/* Pickup Information */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
@@ -776,11 +835,12 @@ export default function GoSendPage() {
 
             <button
               type="submit"
-              disabled={busy}
-              className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] text-sm font-extrabold text-white transition hover:bg-[#e55f00] disabled:opacity-50"
+              disabled={busy || isSendClosed}
+              className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] text-sm font-extrabold text-white transition hover:bg-[#e55f00] disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400"
             >
-              {busy ? <Loader2 size={18} className="animate-spin" /> : null}
-              Get Delivery Quote <ArrowRight size={17} />
+              {busy ? <Loader2 size={18} className="animate-spin" /> : isSendClosed ? <Clock size={17} /> : null}
+              {isSendClosed ? (operatingStatus?.nextOpenText || "Go Send Currently Closed") : "Get Delivery Quote"}
+              {!isSendClosed && <ArrowRight size={17} />}
             </button>
           </form>
         ) : (
@@ -906,14 +966,27 @@ export default function GoSendPage() {
               </button>
             </div>
 
+            {isSendClosed && (
+              <section className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-900 dark:border-rose-900/50 dark:bg-rose-950/35 dark:text-rose-200">
+                <Clock size={17} className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-extrabold">Go Send just closed</p>
+                  <p className="mt-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                    {operatingStatus?.nextOpenText || "Parcel dispatch is currently unavailable."}
+                  </p>
+                </div>
+              </section>
+            )}
+
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || isSendClosed}
               onClick={proceedToPayment}
-              className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] text-sm font-extrabold text-white transition hover:bg-[#e55f00] disabled:opacity-50"
+              className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] text-sm font-extrabold text-white transition hover:bg-[#e55f00] disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400"
             >
-              {busy ? <Loader2 size={18} className="animate-spin" /> : <Wallet size={17} />}
-              Proceed to Payment <ArrowRight size={17} />
+              {busy ? <Loader2 size={18} className="animate-spin" /> : isSendClosed ? <Clock size={17} /> : <Wallet size={17} />}
+              {isSendClosed ? (operatingStatus?.nextOpenText || "Go Send Currently Closed") : "Proceed to Payment"}
+              {!isSendClosed && <ArrowRight size={17} />}
             </button>
 
             <p className="flex items-center justify-center gap-1.5 text-center text-[11px] font-medium text-[#6B4423]/75 dark:text-zinc-400">

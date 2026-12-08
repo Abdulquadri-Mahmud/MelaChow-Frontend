@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Send, ShoppingBag, ShoppingCart, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Send, ShoppingBag, ShoppingCart, Sparkles } from "lucide-react";
+import { goApi } from "@/lib/api/go";
 
 const services = [
   {
@@ -30,6 +32,14 @@ const services = [
 
 export default function MelaChowGoPage() {
   const router = useRouter();
+  const [sendStatus, setSendStatus] = useState(null);
+
+  useEffect(() => {
+    goApi.sendPolicy().then((res) => {
+      if (res?.policy?.operatingStatus) setSendStatus(res.policy.operatingStatus);
+    }).catch(() => null);
+  }, []);
+
   return (
     <main className="min-h-screen bg-[#FFFDFB] pb-28 text-[#4A1E0A] dark:bg-zinc-950 dark:text-zinc-100">
       <header className="sticky top-0 z-20 border-b border-[#FFE5D0] bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
@@ -86,7 +96,10 @@ export default function MelaChowGoPage() {
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {services.map(({ href, title, detail, image, icon: Icon, iconBg, cta, ctaColor }) => (
+          {services.map(({ href, title, detail, image, icon: Icon, iconBg, cta, ctaColor }) => {
+            const isSendCard = title === "Send";
+            const isSendClosed = isSendCard && sendStatus && !sendStatus.isOpen;
+            return (
             <Link
               key={title}
               href={href}
@@ -100,14 +113,30 @@ export default function MelaChowGoPage() {
                 <div className={`grid h-9 w-9 place-items-center rounded-xl ${iconBg} shadow-sm`}>
                   <Icon size={17} />
                 </div>
-                <h3 className="mt-2.5 text-base font-extrabold">{title}</h3>
-                <p className="mt-1 text-[11px] leading-snug text-[#6B4423]/80 dark:text-zinc-400">{detail}</p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-base font-extrabold">{title}</h3>
+                  {isSendCard && sendStatus && (
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      isSendClosed
+                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                        : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    }`}>
+                      <Clock size={10} />
+                      {isSendClosed ? "Closed" : "Open"}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] leading-snug text-[#6B4423]/80 dark:text-zinc-400">
+                  {isSendClosed && sendStatus?.nextOpenText ? `${sendStatus.nextOpenText}. ` : ""}
+                  {detail}
+                </p>
               </div>
               <span className={`mt-3 inline-flex items-center gap-1 text-xs font-extrabold ${ctaColor}`}>
                 {cta} <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
               </span>
             </Link>
-          ))}
+            );
+          })}
         </div>
 
         <p className="mx-auto mt-6 max-w-2xl text-center text-xs leading-5 text-[#6B4423]/70 dark:text-zinc-400">
