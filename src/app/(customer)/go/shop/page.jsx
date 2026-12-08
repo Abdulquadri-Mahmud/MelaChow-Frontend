@@ -122,7 +122,6 @@ export default function GoShopPage() {
   const [markets, setMarkets] = useState([]);
   const [marketsLoading, setMarketsLoading] = useState(true);
   const [selectedMarketId, setSelectedMarketId] = useState("");
-  const [browseAllCatalogue, setBrowseAllCatalogue] = useState(false);
   const [closedSheetOpen, setClosedSheetOpen] = useState(false);
   const [showStickyMarketBar, setShowStickyMarketBar] = useState(false);
   const searchInputRef = useRef(null);
@@ -179,7 +178,6 @@ export default function GoShopPage() {
       const params = new URLSearchParams(window.location.search);
       const urlMarket = params.get("market");
       if (urlMarket) setSelectedMarketId(urlMarket);
-      if (params.get("all") === "1") setBrowseAllCatalogue(true);
       if (params.get("openCart") === "1") {
         setCartOpen(true);
         params.delete("openCart");
@@ -618,7 +616,6 @@ export default function GoShopPage() {
 
   const selectMarket = (market) => {
     setSelectedMarketId(market.id);
-    setBrowseAllCatalogue(false);
     setCategoryId("");
     setQuery("");
     if (market.isOpen === false) setClosedSheetOpen(true);
@@ -632,7 +629,6 @@ export default function GoShopPage() {
 
   const leaveMarketToDirectory = () => {
     setSelectedMarketId("");
-    setBrowseAllCatalogue(false);
     setClosedSheetOpen(false);
     setCategoryId("");
     setQuery("");
@@ -684,11 +680,10 @@ export default function GoShopPage() {
   }, [selectedMarket, marketScopedProducts]);
 
   const selectedAddressObj = addresses.find((a) => String(a.id || a._id) === String(addressId)) || addresses[0];
-  const showMarketsDirectory = !selectedMarket && !browseAllCatalogue && (marketsLoading || markets.length > 0);
 
-  if (showMarketsDirectory) {
-    return (
-      <>
+  return (
+    <main className="min-h-screen bg-zinc-50 pb-36 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      {!selectedMarket ? (
         <LocalMarketsDirectory
           markets={markets}
           loading={marketsLoading}
@@ -699,18 +694,10 @@ export default function GoShopPage() {
           }}
           onSelectMarket={selectMarket}
           cartCount={cartCount}
-          onOpenCart={() => {
-            setBrowseAllCatalogue(true);
-            setCartOpen(true);
-          }}
+          onOpenCart={() => setCartOpen(true)}
         />
-      </>
-    );
-  }
-
-  return (
-    <main className="min-h-screen bg-zinc-50 pb-36 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      {selectedMarket ? (
+      ) : (
+        <>
         <MarketStorefrontHeader
           market={selectedMarket}
           onBack={leaveMarketToDirectory}
@@ -718,57 +705,6 @@ export default function GoShopPage() {
           cartCount={cartCount}
           onOpenCart={() => setCartOpen(true)}
         />
-      ) : (
-        <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-          <div className="mx-auto flex max-w-3xl items-center justify-between px-3 py-2.5">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (markets.length > 0) {
-                    leaveMarketToDirectory();
-                  } else if (typeof window !== "undefined" && window.history.length > 1) {
-                    router.back();
-                  } else {
-                    router.push("/home");
-                  }
-                }}
-                className="grid h-8 w-8 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100"
-                aria-label="Go back"
-              >
-                <ArrowLeft size={16} />
-              </button>
-              <div>
-                <p className="text-[10px] font-bold text-orange-600">MelaChow Go</p>
-                <h1 className="text-base font-extrabold leading-tight">Shop</h1>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Link
-                href="/go/orders"
-                className="rounded-full border border-zinc-200 px-2.5 py-1 text-[11px] font-bold hover:border-orange-400 dark:border-zinc-700"
-              >
-                Orders
-              </Link>
-              <div className="relative inline-flex shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setCartOpen(true)}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-600 text-white shadow-sm transition hover:bg-orange-700"
-                  aria-label="Open shopping cart"
-                >
-                  <ShoppingCart size={18} />
-                </button>
-                {cartCount > 0 && (
-                  <span className="pointer-events-none absolute -right-1 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-zinc-900 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:bg-white dark:text-zinc-900 dark:ring-zinc-950">
-                    {cartCount}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </header>
-      )}
 
       {/* Compact Fixed Header + Category Tabs when scrolled past the Market Hero */}
       {selectedMarket && showStickyMarketBar && (
@@ -1272,8 +1208,7 @@ export default function GoShopPage() {
         )}
 
         {/* Chowdeck-style Simple Category-Grouped Horizontal Item Rows when inside a Market Storefront */}
-        {selectedMarket ? (
-          <div className="mt-5 space-y-6">
+        <div className="mt-5 space-y-6">
             {loading ? (
               <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 sm:gap-3.5">
                 {[1, 2, 3, 4].map((n) => (
@@ -1424,187 +1359,9 @@ export default function GoShopPage() {
               })
             )}
           </div>
-        ) : (
-        <>
-        {/* Popular Products Header */}
-        <div className="mt-5 mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="h-5 w-1 rounded-full bg-orange-600" />
-            <h3 className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
-              {categoryId ? categories.find((c) => c.id === categoryId)?.name || "Products" : "Popular Products"}
-            </h3>
-            {!loading && (
-              <span className="rounded-full bg-zinc-200/70 px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
-                {filteredProducts.length}
-              </span>
-            )}
-          </div>
-          {filteredProducts.length > 12 && (
-            <button
-              type="button"
-              onClick={() => setShowAllProducts((s) => !s)}
-              className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-600 transition hover:bg-orange-100 dark:bg-orange-950/50 dark:text-orange-300"
-            >
-              {showAllProducts ? "Show Less" : "See All"} <ArrowRight size={13} />
-            </button>
-          )}
-        </div>
-
-        {/* Product Grid */}
-        {loading ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div key={n} className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="h-32 w-full animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
-                <div className="mt-3 h-3.5 w-3/4 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
-                <div className="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
-                <div className="mt-3 h-8 w-full animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
-              </div>
-            ))}
-          </div>
-        ) : visibleProducts.length === 0 ? (
-          <div className="mt-2 rounded-3xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-orange-50 text-orange-600 dark:bg-orange-950/50">
-              <ShoppingBag size={22} />
-            </div>
-            <p className="text-sm font-extrabold text-zinc-900 dark:text-white">No catalogue products matched your search.</p>
-            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Use Request Anything below and our personal shoppers will source it for you.</p>
-            <button
-              type="button"
-              onClick={() => setRequestOpen(true)}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-orange-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-orange-700"
-            >
-              Request Anything <ArrowRight size={14} />
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {visibleProducts.map((product) => {
-              const variants = getProductVariants(product);
-              const hasVariants = variants.length > 0;
-              const price = lowestPriceKobo(product);
-              const avail = availabilityInfo(product);
-              const inCart = !hasVariants ? cart.find((c) => c.productId === product.id && !c.variantId) : null;
-              const variantCartCount = hasVariants
-                ? cart.filter((c) => c.productId === product.id).reduce((sum, c) => sum + Number(c.quantity || 1), 0)
-                : 0;
-              const disabled = avail.status === "unavailable";
-              return (
-                <article
-                  key={product.id}
-                  className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-zinc-200/85 bg-white p-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-[0_8px_22px_rgba(249,115,22,0.10)] dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-orange-500/40"
-                >
-                  <button
-                    type="button"
-                    onClick={() => openProductModal(product)}
-                    className="text-left"
-                  >
-                    <div className="relative h-32 w-full overflow-hidden rounded-xl bg-zinc-50 dark:bg-zinc-800/80 sm:h-36">
-                      {product.image ? (
-                        <img
-                          src={product.image}
-                          alt={product.name}
-                          className="h-full w-full object-contain p-2.5 transition-transform duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="grid h-full w-full place-items-center text-3xl">🛍️</div>
-                      )}
-                      {avail.status !== "available" ? (
-                        <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[9px] font-bold shadow-xs ${avail.tone}`}>
-                          {avail.label}
-                        </span>
-                      ) : (
-                        <span
-                          title="Available now"
-                          className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-bold text-emerald-700 shadow-xs backdrop-blur-xs dark:bg-zinc-900/90 dark:text-emerald-300"
-                        >
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          In stock
-                        </span>
-                      )}
-                      {hasVariants && (
-                        <span className="absolute bottom-2 right-2 rounded-full border border-zinc-200/80 bg-white/90 px-2 py-0.5 text-[9px] font-bold text-zinc-700 shadow-xs backdrop-blur-xs dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-200">
-                          {variants.length} sizes
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-2.5 px-0.5">
-                      <h4 className="line-clamp-2 text-[13px] font-bold leading-snug text-zinc-900 dark:text-white">
-                        {product.name}
-                      </h4>
-                      <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                        {hasVariants ? `${variants.length} size options` : product.unit}
-                        {product.brand ? ` · ${product.brand}` : ""}
-                      </p>
-                      <div className="mt-1.5 flex items-baseline gap-1">
-                        {price > 0 && hasVariants && (
-                          <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500">From</span>
-                        )}
-                        <span className="text-sm font-extrabold tracking-tight text-zinc-900 dark:text-white tabular-nums">
-                          {price > 0 ? naira(price) : "Confirm price"}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-
-                  <div className="mt-2.5 pt-1">
-                    {hasVariants ? (
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => openProductModal(product)}
-                        className={`flex h-9 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-[11.5px] font-bold transition disabled:cursor-not-allowed disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400 dark:disabled:border-zinc-800 dark:disabled:bg-zinc-800 ${
-                          variantCartCount > 0
-                            ? "bg-orange-600 text-white shadow-sm shadow-orange-600/20 hover:bg-orange-700"
-                            : "border border-orange-200 bg-orange-50/80 text-orange-700 hover:border-orange-500 hover:bg-orange-600 hover:text-white dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300 dark:hover:bg-orange-600 dark:hover:text-white"
-                        }`}
-                      >
-                        <ShoppingCart size={13} />
-                        {disabled ? "Unavailable" : variantCartCount > 0 ? `${variantCartCount} in Cart · Edit` : "Choose Size"}
-                      </button>
-                    ) : inCart ? (
-                      <div className="flex h-9 items-center justify-between rounded-xl border border-orange-200 bg-orange-50/80 px-1.5 dark:border-orange-500/30 dark:bg-orange-500/10">
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(inCart.key, -1)}
-                          className="grid h-6 w-6 place-items-center rounded-lg bg-white text-zinc-900 shadow-xs transition hover:bg-zinc-100 dark:bg-zinc-800 dark:text-white"
-                          aria-label="Decrease quantity"
-                        >
-                          <Minus size={12} />
-                        </button>
-                        <span className="text-xs font-extrabold text-orange-700 dark:text-orange-300 tabular-nums">
-                          {inCart.quantity} in cart
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(inCart.key, 1)}
-                          className="grid h-6 w-6 place-items-center rounded-lg bg-orange-600 text-white shadow-xs transition hover:bg-orange-700"
-                          aria-label="Increase quantity"
-                        >
-                          <Plus size={12} />
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => addCatalogueItem(product)}
-                        className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50/80 px-3 text-[11.5px] font-bold text-orange-700 transition hover:border-orange-500 hover:bg-orange-600 hover:text-white disabled:cursor-not-allowed disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300 dark:hover:bg-orange-600 dark:hover:text-white dark:disabled:border-zinc-800 dark:disabled:bg-zinc-800"
-                      >
-                        <Plus size={13} />
-                        {disabled ? "Unavailable" : "Add to Cart"}
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-        </>
-        )}
       </div>
+      </>
+      )}
 
       {/* Custom item request UI intentionally unpublished until Ops confirms readiness */}
 
