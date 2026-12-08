@@ -709,103 +709,96 @@ export default function GoSendPage() {
             </button>
           </form>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {/* Quote Hero with real /go/send-quote-hero.jpg artwork */}
-            <section className="relative isolate overflow-hidden rounded-[24px] border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+            <section className="relative isolate flex min-h-[124px] items-center overflow-hidden rounded-2xl border border-zinc-200 bg-white px-5 py-6 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="absolute inset-y-0 right-0 -z-20 w-[52%]">
                 <Image src="/go/send-quote-hero.jpg" alt="Your Delivery Quote" fill priority sizes="(max-width: 640px) 55vw, 320px" className="object-cover object-center" />
               </div>
               <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white via-white/95 to-transparent dark:from-zinc-900 dark:via-zinc-900/92 dark:to-transparent" />
-              <div className="max-w-[60%]">
-                <h2 className="text-xl font-extrabold leading-tight text-zinc-900 dark:text-white sm:text-3xl">
+              <div className="max-w-[62%]">
+                <h2 className="text-xl font-extrabold leading-tight text-zinc-900 dark:text-white sm:text-2xl">
                   Your Delivery <span className="text-[#FF6B00]">Quote</span>
                 </h2>
-                <p className="mt-1.5 text-xs font-medium text-[#6B4423] dark:text-zinc-300">
+                <p className="mt-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-300">
                   Fast, affordable and reliable delivery.
                 </p>
-                <div className="mt-2.5 h-1 w-20 rounded-full bg-[#FF6B00]" />
+                <div className="mt-2.5 h-1 w-16 rounded-full bg-[#FF6B00]" />
               </div>
             </section>
 
-            <section className="divide-y divide-zinc-100 rounded-[22px] border border-zinc-200 bg-white p-4 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-start gap-3 pb-3">
-                <MapPin size={20} className="mt-0.5 shrink-0 text-[#FF6B00]" />
+            <section className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-start gap-2.5 pb-2">
+                <MapPin size={17} className="mt-0.5 shrink-0 text-[#FF6B00]" />
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold">Pickup Location</p>
-                  <p className="mt-0.5 text-xs font-semibold">{form.pickupAddress}</p>
-                  <p className="mt-0.5 text-[11px] text-[#6B4423]/75 dark:text-zinc-400">Sender: {form.senderName} · {form.senderPhone}</p>
+                  <p className="text-[11px] font-extrabold text-zinc-900 dark:text-white">Pickup Location</p>
+                  <p className="text-xs font-medium text-zinc-700 dark:text-zinc-200">{form.pickupAddress}</p>
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Sender: {form.senderName} · {form.senderPhone}</p>
                 </div>
               </div>
-              <div className="flex items-start gap-3 pt-3">
-                <MapPin size={20} className="mt-0.5 shrink-0 text-red-600" />
+              <div className="flex items-start gap-2.5 pt-2">
+                <MapPin size={17} className="mt-0.5 shrink-0 text-red-600" />
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold">Delivery Destination</p>
-                  <p className="mt-0.5 text-xs font-semibold">{form.destinationAddress}</p>
-                  <p className="mt-0.5 text-[11px] text-[#6B4423]/75 dark:text-zinc-400">Recipient: {form.recipientName} · {form.recipientPhone}</p>
+                  <p className="text-[11px] font-extrabold text-zinc-900 dark:text-white">Delivery Destination</p>
+                  <p className="text-xs font-medium text-zinc-700 dark:text-zinc-200">{form.destinationAddress}</p>
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Recipient: {form.recipientName} · {form.recipientPhone}</p>
                 </div>
               </div>
             </section>
 
-            <section className="overflow-hidden rounded-[22px] border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-center gap-2 border-b border-zinc-200 bg-zinc-100 px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/70">
-                <Box size={16} className="text-[#FF6B00]" />
+            <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center gap-2 border-b border-zinc-100 bg-zinc-50 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-800/70">
+                <Box size={14} className="text-[#FF6B00]" />
                 <h3 className="text-xs font-extrabold">Parcel Details</h3>
               </div>
-              <div className="flex items-center gap-3.5 p-4">
-                <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
-                  {form.image ? <img src={form.image} alt="Parcel" className="h-full w-full object-cover" /> : <Box size={28} className="text-[#FFA500]" />}
+              <div className="flex items-center gap-3 px-3.5 py-2.5">
+                <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
+                  {form.image ? <img src={form.image} alt="Parcel" className="h-full w-full object-cover" /> : <Box size={22} className="text-[#FFA500]" />}
                 </div>
-                <div className="text-xs">
-                  <p className="font-extrabold">Parcel Description</p>
-                  <p className="text-[#6B4423] dark:text-zinc-300">{form.parcelDescription}</p>
-                  <p className="mt-1 text-[11px] text-[#6B4423]/80 dark:text-zinc-400">
-                    Estimated Weight: {form.weightKg} kg · Size: {SIZE_PRESETS[form.parcelSize]?.label || form.parcelSize}
+                <div className="min-w-0 text-xs">
+                  <p className="truncate font-bold text-zinc-900 dark:text-white">{form.parcelDescription}</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {form.weightKg} kg · {SIZE_PRESETS[form.parcelSize]?.label || form.parcelSize}
+                    {form.specialHandling ? ` · ${form.specialHandling}` : ""}
                   </p>
                 </div>
               </div>
             </section>
 
-            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-zinc-100 text-[#FF6B00] dark:bg-zinc-800">
-                    <Truck size={22} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">Order Summary</p>
-                    <p className="text-xl font-black tracking-tight text-zinc-900 dark:text-white">{naira(quote?.totalKobo)}</p>
-                  </div>
+            <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-800/70">
+                <div className="flex items-center gap-1.5">
+                  <Truck size={14} className="text-[#FF6B00]" />
+                  <h3 className="text-xs font-extrabold text-zinc-900 dark:text-white">Order Summary</h3>
                 </div>
-                <div className="rounded-2xl bg-zinc-100 px-3 py-2 text-center dark:bg-zinc-800">
-                  <Clock size={14} className="mx-auto text-[#FF6B00]" />
-                  <p className="mt-0.5 text-[10px] font-bold text-zinc-500 dark:text-zinc-400">Est. Delivery</p>
-                  <p className="text-[11px] font-extrabold text-zinc-900 dark:text-white">30 to 45 min</p>
-                </div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-600 border border-zinc-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                  <Clock size={11} className="text-[#FF6B00]" /> Est. 30–45 min
+                </span>
               </div>
-              <div className="mt-3.5 space-y-2 border-t border-zinc-100 pt-3 text-xs dark:border-zinc-800">
+              <div className="space-y-1.5 px-3.5 py-2.5 text-xs">
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
                   <span>Delivery Fee</span>
-                  <span className="font-bold text-zinc-900 dark:text-white tabular-nums">{naira(quote?.deliveryFeeKobo)}</span>
+                  <span className="font-semibold text-zinc-900 dark:text-white tabular-nums">{naira(quote?.deliveryFeeKobo)}</span>
                 </div>
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
                   <span>Service Fee</span>
-                  <span className="font-bold text-zinc-900 dark:text-white tabular-nums">{naira(quote?.serviceFeeKobo)}</span>
+                  <span className="font-semibold text-zinc-900 dark:text-white tabular-nums">{naira(quote?.serviceFeeKobo)}</span>
                 </div>
-                <div className="flex items-center justify-between border-t border-zinc-100 pt-2 text-sm font-extrabold text-zinc-900 dark:border-zinc-800 dark:text-white">
+                <div className="flex items-center justify-between border-t border-zinc-100 pt-2 text-sm font-black text-zinc-900 dark:border-zinc-800 dark:text-white">
                   <span>Total</span>
                   <span className="tabular-nums">{naira(quote?.totalKobo)}</span>
                 </div>
               </div>
             </section>
 
-            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <p className="flex items-center gap-1.5 text-xs font-extrabold">
-                <AlertCircle size={15} className="text-[#FF6B00]" /> Important Information
+            <section className="rounded-2xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-zinc-900 dark:text-white">
+                <AlertCircle size={13} className="text-[#FF6B00]" /> Important Information
               </p>
-              <ul className="mt-2.5 space-y-2 text-xs text-[#6B4423] dark:text-zinc-300">
-                <li className="flex items-center gap-2"><CheckCircle2 size={15} className="shrink-0 text-[#FF6B00]" /> Ensure the parcel contains no prohibited items.</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={15} className="shrink-0 text-[#FF6B00]" /> A valid pickup code will be provided after a rider is assigned.</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={15} className="shrink-0 text-[#FF6B00]" /> Track your delivery in real-time and confirm handover with your delivery code.</li>
+              <ul className="mt-1.5 space-y-1 text-[11px] leading-snug text-zinc-600 dark:text-zinc-300">
+                <li className="flex items-center gap-1.5"><CheckCircle2 size={12} className="shrink-0 text-[#FF6B00]" /> Ensure the parcel contains no prohibited items.</li>
+                <li className="flex items-center gap-1.5"><CheckCircle2 size={12} className="shrink-0 text-[#FF6B00]" /> A valid pickup code will be provided after a rider is assigned.</li>
+                <li className="flex items-center gap-1.5"><CheckCircle2 size={12} className="shrink-0 text-[#FF6B00]" /> Track your delivery in real-time and confirm handover with your delivery code.</li>
               </ul>
             </section>
 
