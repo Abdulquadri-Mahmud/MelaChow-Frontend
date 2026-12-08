@@ -401,10 +401,68 @@ export default function GoShopPage() {
     });
   };
 
+  const resolveProductStorefront = (product) => {
+    const bp = (product?.branchProducts || []).find(
+      (row) => row?.fulfillmentSource?.id || row?.fulfillmentSourceId
+    ) || product?.branchProducts?.[0];
+    const src = bp?.fulfillmentSource || null;
+    const sfId =
+      src?.parentSourceId ||
+      src?.id ||
+      bp?.fulfillmentSourceId ||
+      selectedMarket?.id ||
+      "melachow_go";
+    const matchedMarket = markets.find((m) => m.id === sfId);
+    const sfName =
+      matchedMarket?.name ||
+      (selectedMarket?.id === sfId ? selectedMarket?.name : null) ||
+      src?.name ||
+      "MelaChow Go";
+    return { storefrontId: sfId, storefrontName: sfName };
+  };
+
+  const cartStorefrontGroups = useMemo(() => {
+    const map = new Map();
+    for (const item of cart) {
+      let sfId = item.storefrontId;
+      let sfName = item.storefrontName;
+      if (!sfId && item.productId) {
+        const prod = products.find((p) => p.id === item.productId);
+        if (prod) {
+          const resolved = resolveProductStorefront(prod);
+          sfId = resolved.storefrontId;
+          sfName = resolved.storefrontName;
+        }
+      }
+      sfId = sfId || "melachow_go";
+      sfName =
+        markets.find((m) => m.id === sfId)?.name ||
+        sfName ||
+        "MelaChow Go";
+      if (!map.has(sfId)) {
+        map.set(sfId, {
+          storefrontId: sfId,
+          storefrontName: sfName,
+          items: [],
+          itemCount: 0,
+          subtotalKobo: 0,
+        });
+      }
+      const g = map.get(sfId);
+      g.items.push(item);
+      g.itemCount += Number(item.quantity || 1);
+      g.subtotalKobo += item.productId
+        ? Number(item.unitPriceKobo || 0) * Number(item.quantity || 1)
+        : Number(item.maximumBudgetKobo || 0);
+    }
+    return Array.from(map.values());
+  }, [cart, products, markets, selectedMarket]);
+
   const addSelectedVariantsToCart = (product, itemInstructions = "") => {
     const variants = getProductVariants(product);
     const chosen = variants.filter((v) => Number(selectedVariantQty[v.id] || 0) > 0);
     if (chosen.length === 0) return;
+    const { storefrontId, storefrontName } = resolveProductStorefront(product);
 
     setCart((prev) => {
       // Update or add every selected variant; remove variants of this product that were unchecked
@@ -418,6 +476,8 @@ export default function GoShopPage() {
         const entry = {
           key,
           productId: product.id,
+          storefrontId,
+          storefrontName,
           variantId: variant.id,
           variantLabel: variant.label,
           itemName: product.name,
@@ -440,6 +500,7 @@ export default function GoShopPage() {
     if (avail.status === "unavailable") return;
     const safeQty = Math.max(1, Number(qty || 1));
     const price = lowestPriceKobo(product);
+    const { storefrontId, storefrontName } = resolveProductStorefront(product);
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id && !i.variantId);
       if (existing) {
@@ -447,6 +508,8 @@ export default function GoShopPage() {
           i.productId === product.id && !i.variantId
             ? {
                 ...i,
+                storefrontId: i.storefrontId || storefrontId,
+                storefrontName: i.storefrontName || storefrontName,
                 quantity: replaceQty ? safeQty : Number(i.quantity || 1) + safeQty,
                 instructions: itemInstructions || i.instructions,
               }
@@ -456,6 +519,8 @@ export default function GoShopPage() {
       return [...prev, {
         key: product.id,
         productId: product.id,
+        storefrontId,
+        storefrontName,
         variantId: null,
         variantLabel: null,
         itemName: product.name,
@@ -507,8 +572,8 @@ export default function GoShopPage() {
     setCartOpen(true);
   };
 
-  const buildShopOrderItems = () =>
-    cart.map((item) =>
+  const buildShopOrderItems = (targetItems = cart) =>
+    targetItems.map((item) =>
       item.productId
         ? {
             productId: item.productId,
@@ -527,22 +592,31 @@ export default function GoShopPage() {
           }
     );
 
-  const prepareCheckout = async () => {
+  const prepareCheckout = async (group = null) => {
     if (isGuest) {
       const returnPath = "/go/shop?openCart=1";
       try { window.sessionStorage.setItem("melachow_post_login_redirect", returnPath); } catch {}
       router.push(`/auth/signin?redirect=${encodeURIComponent(returnPath)}`);
       return;
     }
-    if (!cart.length || !addressId) {
+    const targetGroup =
+      group && Array.isArray(group.items)
+        ? group
+        : cartStorefrontGroups[0] || null;
+    if (!targetGroup?.items?.length || !addressId) {
       toast.error("Add at least one item and select a saved delivery address.");
       return;
     }
     setSubmitting(true);
     try {
-      const items = buildShopOrderItems();
+      const items = buildShopOrderItems(targetGroup.items);
       const result = await goApi.quoteShopOrder({ addressId, items, instructions });
-      setReview(result);
+      setReview({
+        ...result,
+        storefrontId: targetGroup.storefrontId,
+        storefrontName: targetGroup.storefrontName,
+        reviewItems: targetGroup.items,
+      });
     } catch (err) {
       toast.error(err.response?.data?.message || "Could not prepare checkout. Please try again.");
     } finally {
@@ -552,6 +626,7 @@ export default function GoShopPage() {
 
   const payOrder = async () => {
     if (!review) return;
+    const checkoutItems = Array.isArray(review.reviewItems) && review.reviewItems.length > 0 ? review.reviewItems : cart;
     setSubmitting(true);
     try {
       let orderId = review.order?.id;
@@ -561,7 +636,7 @@ export default function GoShopPage() {
         const created = await goApi.createShopOrder({
           idempotencyKey,
           addressId,
-          items: buildShopOrderItems(),
+          items: buildShopOrderItems(checkoutItems),
           instructions,
         });
         orderId = created.order?.id;
@@ -574,8 +649,15 @@ export default function GoShopPage() {
         return;
       }
       if (result.payment?.paid) {
-        setCart([]);
-        try { window.localStorage.removeItem(CART_KEY); } catch { }
+        const paidKeys = new Set(checkoutItems.map((i) => i.key));
+        setCart((prev) => {
+          const remaining = prev.filter((i) => !paidKeys.has(i.key));
+          try {
+            if (remaining.length === 0) window.localStorage.removeItem(CART_KEY);
+            else window.localStorage.setItem(CART_KEY, JSON.stringify(remaining));
+          } catch {}
+          return remaining;
+        });
         toast.success("Order placed!");
         router.push(`/go/orders/${orderId}?type=shop`);
       }
@@ -1921,40 +2003,88 @@ export default function GoShopPage() {
                       <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Add essentials from the catalogue or request any custom item.</p>
                     </div>
                   ) : (
-                    <div className="space-y-3">
-                      {cart.map((item) => (
-                        <div key={item.key} className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className="truncate text-sm font-extrabold">{item.itemName}</span>
-                              {item.variantLabel && (
-                                <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
-                                  {item.variantLabel}
-                                </span>
-                              )}
-                              {!item.productId && (
-                                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-orange-600 dark:bg-orange-950/60">Custom</span>
-                              )}
+                    <div className="space-y-4">
+                      {cartStorefrontGroups.length > 1 && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[11px] font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                          You have items from <strong>{cartStorefrontGroups.length} different stores/markets</strong>. Check out each one separately so riders and delivery fees are matched accurately.
+                        </div>
+                      )}
+
+                      {cartStorefrontGroups.map((group) => (
+                        <div
+                          key={group.storefrontId}
+                          className="space-y-2.5 rounded-2xl border border-zinc-200/90 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                          <div className="flex items-center justify-between gap-2 border-b border-zinc-100 pb-2 dark:border-zinc-800">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="h-3.5 w-1 shrink-0 rounded-full bg-orange-600" />
+                              <h4 className="truncate text-xs font-extrabold text-zinc-900 dark:text-white">
+                                {group.storefrontName}
+                              </h4>
                             </div>
-                            <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-                              {item.productId
-                                ? `${naira(item.unitPriceKobo)} × ${item.quantity}`
-                                : `Qty ${item.quantity} · Max budget ${naira(item.maximumBudgetKobo)}`}
-                            </p>
-                            {item.instructions && <p className="mt-0.5 text-[11px] italic text-zinc-500 dark:text-zinc-400">{item.instructions}</p>}
+                            <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                              {group.itemCount} {group.itemCount === 1 ? "item" : "items"}
+                            </span>
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <button type="button" onClick={() => updateCartQty(item.key, -1)} className="grid h-7 w-7 place-items-center rounded-full border border-zinc-200 bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
-                              <Minus size={13} />
-                            </button>
-                            <span className="w-5 text-center text-xs font-extrabold">{item.quantity}</span>
-                            <button type="button" onClick={() => updateCartQty(item.key, 1)} className="grid h-7 w-7 place-items-center rounded-full bg-orange-600 text-white">
-                              <Plus size={13} />
-                            </button>
-                            <button type="button" onClick={() => setCart((p) => p.filter((x) => x.key !== item.key))} className="ml-1 text-red-500" aria-label="Remove item">
-                              <Trash2 size={15} />
-                            </button>
+
+                          <div className="space-y-2">
+                            {group.items.map((item) => (
+                              <div key={item.key} className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate text-xs font-extrabold">{item.itemName}</span>
+                                    {item.variantLabel && (
+                                      <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
+                                        {item.variantLabel}
+                                      </span>
+                                    )}
+                                    {!item.productId && (
+                                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-orange-600 dark:bg-orange-950/60">Custom</span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                                    {item.productId
+                                      ? `${naira(item.unitPriceKobo)} × ${item.quantity}`
+                                      : `Qty ${item.quantity} · Max budget ${naira(item.maximumBudgetKobo)}`}
+                                  </p>
+                                  {item.instructions && <p className="mt-0.5 text-[11px] italic text-zinc-500 dark:text-zinc-400">{item.instructions}</p>}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button type="button" onClick={() => updateCartQty(item.key, -1)} className="grid h-7 w-7 place-items-center rounded-full border border-zinc-200 bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
+                                    <Minus size={13} />
+                                  </button>
+                                  <span className="w-5 text-center text-xs font-extrabold">{item.quantity}</span>
+                                  <button type="button" onClick={() => updateCartQty(item.key, 1)} className="grid h-7 w-7 place-items-center rounded-full bg-orange-600 text-white">
+                                    <Plus size={13} />
+                                  </button>
+                                  <button type="button" onClick={() => setCart((p) => p.filter((x) => x.key !== item.key))} className="ml-1 text-red-500" aria-label="Remove item">
+                                    <Trash2 size={15} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
                           </div>
+
+                          {cartStorefrontGroups.length > 1 && (
+                            <div className="flex items-center justify-between gap-3 border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
+                              <div>
+                                <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Store Subtotal</p>
+                                <p className="text-sm font-extrabold text-zinc-900 dark:text-white tabular-nums">
+                                  {naira(group.subtotalKobo)}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() => prepareCheckout(group)}
+                                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-orange-600 px-4 text-xs font-extrabold text-white transition hover:bg-orange-700 disabled:opacity-50"
+                              >
+                                {submitting ? <Loader2 size={14} className="animate-spin" /> : null}
+                                <span>Checkout Store</span>
+                                {!submitting && <ArrowRight size={14} />}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ))}
 
@@ -2074,7 +2204,7 @@ export default function GoShopPage() {
                     <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                       <div className="flex items-center justify-between">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                          Order Items ({cartCount})
+                          {review.storefrontName ? `${review.storefrontName} · ` : ""}Order Items ({(review.reviewItems || cart).reduce((s, i) => s + Number(i.quantity || 1), 0)})
                         </p>
                         <button
                           type="button"
@@ -2085,7 +2215,7 @@ export default function GoShopPage() {
                         </button>
                       </div>
                       <div className="mt-2.5 divide-y divide-zinc-100 dark:divide-zinc-800">
-                        {cart.map((item) => (
+                        {(review.reviewItems || cart).map((item) => (
                           <div key={item.key} className="flex items-center justify-between gap-2 py-2 text-xs first:pt-0 last:pb-0">
                             <div className="min-w-0 flex-1">
                               <span className="font-bold text-zinc-900 dark:text-white">
@@ -2207,14 +2337,14 @@ export default function GoShopPage() {
             </div>
           </div>
 
-          {/* Fixed Full-Width Bottom Bar for Cart & Confirm/Pay */}
-          {!review && cart.length > 0 && (
+          {/* Fixed Full-Width Bottom Bar for Single-Storefront Cart & Confirm/Pay */}
+          {!review && cartStorefrontGroups.length === 1 && (
             <div className="shrink-0 border-t border-zinc-200 bg-white/95 px-4 py-3.5 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
               <div className="mx-auto max-w-lg">
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={prepareCheckout}
+                  onClick={() => prepareCheckout(cartStorefrontGroups[0])}
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white transition hover:bg-orange-700 disabled:opacity-50"
                 >
                   {submitting ? <Loader2 size={18} className="animate-spin" /> : null}
