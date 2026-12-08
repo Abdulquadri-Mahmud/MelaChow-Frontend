@@ -433,6 +433,52 @@ export default function VerifyPayment() {
               </div>
             </div>
 
+            {/* Simple Step-by-Step Guide (tailored for Go Send vs Go Shop) */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                What happens next
+              </p>
+              {goService === "send" ? (
+                <ol className="mt-2.5 space-y-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-zinc-900 text-[10px] font-black text-white dark:bg-white dark:text-zinc-900">
+                      1
+                    </span>
+                    <span>
+                      <strong>At Pickup:</strong> When the rider gets to you, hand over your package and give the rider your <strong>Pickup Code</strong>.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#FF6B00] text-[10px] font-black text-white">
+                      2
+                    </span>
+                    <span>
+                      <strong>At Delivery:</strong> Once the rider reaches the receiver, share your <strong>Delivery Code</strong> with the receiver so they can give it to the rider after collecting the package.
+                    </span>
+                  </li>
+                </ol>
+              ) : (
+                <ol className="mt-2.5 space-y-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-zinc-900 text-[10px] font-black text-white dark:bg-white dark:text-zinc-900">
+                      1
+                    </span>
+                    <span>
+                      <strong>Packing Your Order:</strong> Your items are being packed and handed over to a rider.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#FF6B00] text-[10px] font-black text-white">
+                      2
+                    </span>
+                    <span>
+                      <strong>At Delivery:</strong> When the rider arrives, check your package and share your <strong>Delivery Code</strong> to complete delivery.
+                    </span>
+                  </li>
+                </ol>
+              )}
+            </div>
+
             {/* Mobile Action Buttons */}
             <div className="space-y-2.5 pt-1">
               <button
