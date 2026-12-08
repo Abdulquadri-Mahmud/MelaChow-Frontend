@@ -635,23 +635,19 @@ export default function GoShopPage() {
     }
   };
 
-  // Products scoped to the selected market (includes all child stall sellers under a Local Market Hub)
+  // Products strictly scoped to the selected store or Local Market Hub (plus its child stall sellers)
   const marketScopedProducts = useMemo(() => {
     if (!selectedMarket) return products;
     const allowedIds = new Set([
       selectedMarket.id,
       ...(Array.isArray(selectedMarket.childSourceIds) ? selectedMarket.childSourceIds : []),
     ]);
-    const exact = products.filter((p) =>
+    return products.filter((p) =>
       (p.branchProducts || []).some((bp) => {
         const sid = bp.fulfillmentSourceId || bp.fulfillmentSource?.id;
         const pid = bp.fulfillmentSource?.parentSourceId;
         return (sid && allowedIds.has(sid)) || (pid && pid === selectedMarket.id);
       })
-    );
-    if (exact.length > 0) return exact;
-    return products.filter((p) =>
-      (p.branchProducts || []).some((bp) => bp.branchId === selectedMarket.branchId)
     );
   }, [products, selectedMarket]);
 
