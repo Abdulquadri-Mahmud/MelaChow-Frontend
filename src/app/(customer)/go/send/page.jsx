@@ -646,34 +646,54 @@ export default function GoSendPage() {
                 </label>
               </div>
 
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
-                  <Scale size={16} className="mx-auto" />
-                  <p className="mt-1 text-[10px] font-bold text-[#6B4423] dark:text-zinc-300">Est. Weight (kg)</p>
-                  <input required type="number" step="0.1" min="0.1" value={form.weightKg} onChange={(e) => setForm((f) => ({ ...f, weightKg: e.target.value }))} className="mt-1 w-full rounded-lg bg-white py-1 text-center text-xs font-extrabold outline-none dark:bg-zinc-900" />
+              <div className="mt-2.5 grid grid-cols-3 gap-2">
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 px-2 py-1.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
+                  <p className="flex items-center justify-center gap-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300">
+                    <Scale size={11} /> Weight (kg)
+                  </p>
+                  <input required type="number" step="0.1" min="0.1" value={form.weightKg} onChange={(e) => setForm((f) => ({ ...f, weightKg: e.target.value }))} className="mt-1 h-7 w-full rounded-lg border border-zinc-200 bg-white text-center text-xs font-extrabold outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-900" />
                 </div>
-                <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
-                  <Box size={16} className="mx-auto" />
-                  <p className="mt-1 text-[10px] font-bold text-[#6B4423] dark:text-zinc-300">Parcel Size</p>
-                  <select value={form.parcelSize} onChange={(e) => selectSize(e.target.value)} className="mt-1 w-full rounded-lg bg-white py-1 text-center text-xs font-extrabold outline-none dark:bg-zinc-900">
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 px-2 py-1.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
+                  <p className="flex items-center justify-center gap-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300">
+                    <Box size={11} /> Size
+                  </p>
+                  <select value={form.parcelSize} onChange={(e) => selectSize(e.target.value)} className="mt-1 h-7 w-full rounded-lg border border-zinc-200 bg-white text-center text-xs font-extrabold outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-900">
                     <option value="small">Small</option>
                     <option value="medium">Medium</option>
                     <option value="large">Large</option>
                   </select>
                 </div>
-                <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
-                  <Info size={16} className="mx-auto" />
-                  <p className="mt-1 text-[10px] font-bold text-[#6B4423] dark:text-zinc-300">Handling</p>
-                  <input value={form.specialHandling} onChange={(e) => setForm((f) => ({ ...f, specialHandling: e.target.value }))} placeholder="Fragile..." className="mt-1 w-full rounded-lg bg-white px-1 py-1 text-center text-xs outline-none dark:bg-zinc-900" />
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 px-2 py-1.5 text-center dark:border-zinc-700 dark:bg-zinc-800">
+                  <p className="flex items-center justify-center gap-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300">
+                    <Info size={11} /> Care
+                  </p>
+                  <select
+                    value={form.specialHandling || ""}
+                    onChange={(e) => setForm((f) => ({ ...f, specialHandling: e.target.value }))}
+                    className="mt-1 h-7 w-full rounded-lg border border-zinc-200 bg-white px-1 text-center text-[11px] font-bold outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-900"
+                  >
+                    <option value="">Normal</option>
+                    <option value="Breakable / Handle carefully">Breakable</option>
+                    <option value="Keep upright / Do not tilt">Keep Upright</option>
+                    <option value="Food / Perishable">Perishable</option>
+                  </select>
                 </div>
               </div>
             </section>
 
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-zinc-200 bg-[#FFF5E6] p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-zinc-200 bg-white p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
               <input type="checkbox" checked={form.acceptRestrictions} onChange={(e) => setForm((f) => ({ ...f, acceptRestrictions: e.target.checked }))} className="mt-0.5 h-4 w-4 accent-[#FF6B00]" />
               <span>
                 Only permitted items are allowed. I confirm this parcel complies with our{" "}
-                <button type="button" onClick={(e) => { e.preventDefault(); setPolicyOpen(true); }} className="font-extrabold text-[#FF6B00] underline">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setPolicyOpen(true);
+                  }}
+                  className="font-extrabold text-[#FF6B00] underline"
+                >
                   parcel policy
                 </button>.
               </span>
@@ -836,7 +856,7 @@ export default function GoSendPage() {
       </div>
 
       {policyOpen && (
-        <div className="fixed inset-0 z-[999] flex flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+        <div className="fixed inset-0 z-[10005] flex h-[100dvh] flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
           {/* Sticky Top Bar with Exit Icon */}
           <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
             <div>
@@ -925,7 +945,7 @@ export default function GoSendPage() {
           </div>
 
           {/* Sticky Bottom Accept Bar */}
-          <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="shrink-0 border-t border-zinc-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-zinc-800 dark:bg-zinc-950">
             <div className="mx-auto flex max-w-2xl gap-2.5">
               <button
                 type="button"
