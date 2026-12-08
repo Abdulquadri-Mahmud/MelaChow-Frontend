@@ -13,30 +13,30 @@
 
     <!-- Soft translucent outer ring for subtle depth -->
     <item
-        android:width="164dp"
-        android:height="164dp"
+        android:width="174dp"
+        android:height="174dp"
         android:gravity="center">
         <shape android:shape="rectangle">
             <solid android:color="#24FFFFFF" />
-            <corners android:radius="40dp" />
+            <corners android:radius="36dp" />
         </shape>
     </item>
 
     <!-- Crisp pure-white squircle tile matching the app icon -->
     <item
-        android:width="144dp"
-        android:height="144dp"
+        android:width="156dp"
+        android:height="156dp"
         android:gravity="center">
         <shape android:shape="rectangle">
             <solid android:color="#FFFFFF" />
-            <corners android:radius="34dp" />
+            <corners android:radius="28dp" />
         </shape>
     </item>
 
-    <!-- Exact 1:1 centered MelaChow app icon (never stretches on tall screens) -->
+    <!-- Exact 1:1 centered MelaChow app icon safely inset inside the rounded tile -->
     <item
-        android:width="132dp"
-        android:height="132dp"
+        android:width="124dp"
+        android:height="124dp"
         android:gravity="center"
         android:drawable="@drawable/logo" />
 </layer-list>
