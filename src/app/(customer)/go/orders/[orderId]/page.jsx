@@ -87,6 +87,7 @@ export default function GoOrderDetailPage() {
   const type = search.get("type") === "send" ? "send" : "shop";
   const [order, setOrder] = useState(null);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [deliveryCode, setDeliveryCode] = useState(null);
   const [loadingDeliveryCode, setLoadingDeliveryCode] = useState(false);
   const [pickupCode, setPickupCode] = useState(null);
@@ -96,12 +97,16 @@ export default function GoOrderDetailPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  const load = useCallback(async (attempt = 0) => {
+  const load = useCallback(async (attempt = 0, { manual = false } = {}) => {
+    const retryAttempt = typeof attempt === "number" ? attempt : 0;
     if (!orderId) {
       setInitialLoading(false);
+      setRefreshing(false);
       setError("Order reference is missing. Please go back to your Go orders list.");
       return;
     }
+    const startedAt = Date.now();
+    if (manual) setRefreshing(true);
     try {
       const res = type === "send" ? await goApi.sendOrder(orderId) : await goApi.shopOrder(orderId);
       setOrder(res.order);
@@ -110,18 +115,29 @@ export default function GoOrderDetailPage() {
     } catch (err) {
       const status = err?.response?.status;
       const isTransient = !status || status >= 500 || err?.code === "ECONNABORTED" || err?.code === "ERR_NETWORK";
-      if (isTransient && attempt < 2) {
-        setTimeout(() => load(attempt + 1), 1500 * (attempt + 1));
+      if (isTransient && retryAttempt < 2) {
+        setTimeout(() => load(retryAttempt + 1, { manual }), 1500 * (retryAttempt + 1));
         return;
       }
       setError(err.response?.data?.message || "Could not load this Go order. Please check your connection and try again.");
       setInitialLoading(false);
+    } finally {
+      if (manual) {
+        const elapsed = Date.now() - startedAt;
+        const remaining = Math.max(0, 450 - elapsed);
+        setTimeout(() => setRefreshing(false), remaining);
+      }
     }
   }, [orderId, type]);
 
+  const handleManualRefresh = () => {
+    if (refreshing) return;
+    load(0, { manual: true });
+  };
+
   useEffect(() => {
-    load();
-    const timer = setInterval(load, 15000);
+    load(0);
+    const timer = setInterval(() => load(0), 15000);
     return () => clearInterval(timer);
   }, [load]);
 
@@ -353,14 +369,42 @@ export default function GoOrderDetailPage() {
           </div>
           <button
             type="button"
-            onClick={load}
+            onClick={handleManualRefresh}
+            disabled={refreshing}
             aria-label="Refresh order"
-            className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-200 transition hover:bg-white/15"
+            className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-200 transition hover:bg-white/15 disabled:opacity-70"
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
           </button>
         </div>
       </header>
+
+      {/* ─── Hero Skeleton Matching Live Delivery Status Hero ─── */}
+      {!order && initialLoading && (
+        <section className="relative overflow-hidden border-b border-zinc-800/80 bg-zinc-950 text-white">
+          <div className="relative mx-auto max-w-3xl px-4 pb-10 pt-4 sm:px-6 sm:pb-12 sm:pt-6">
+            <div className="flex items-center justify-between gap-2">
+              <div className="h-6 w-36 animate-pulse rounded-full bg-white/10" />
+              <div className="h-6 w-24 animate-pulse rounded-full bg-white/10" />
+            </div>
+            <div className="mt-5 flex items-start gap-4">
+              <div className="h-14 w-14 shrink-0 animate-pulse rounded-2xl bg-white/10 sm:h-16 sm:w-16" />
+              <div className="min-w-0 flex-1 space-y-2.5">
+                <div className="h-3 w-32 animate-pulse rounded bg-white/10" />
+                <div className="h-7 w-56 animate-pulse rounded bg-white/15" />
+                <div className="h-3.5 w-full max-w-md animate-pulse rounded bg-white/10" />
+              </div>
+            </div>
+            <div className="mt-6 space-y-3">
+              <div className="h-2 w-full animate-pulse rounded-full bg-white/10" />
+              <div className="flex items-center justify-between border-t border-white/[0.07] pt-2.5">
+                <div className="h-3.5 w-36 animate-pulse rounded bg-white/10" />
+                <div className="h-4 w-28 animate-pulse rounded-full bg-white/10" />
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ─── Premium Live Delivery Status Hero (1-for-1 match with Food TrackOrder.jsx) ─── */}
       {order && (
@@ -593,10 +637,68 @@ export default function GoOrderDetailPage() {
 
         {!order ? (
           initialLoading ? (
-            <div className="space-y-3">
-              <div className="h-44 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
-              <div className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
-              <div className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
+            <div className="space-y-4">
+              {/* Verification / Code Card Skeleton */}
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="h-3 w-28 animate-pulse rounded bg-zinc-200/80 dark:bg-zinc-800" />
+                    <div className="h-4 w-44 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                  </div>
+                  <div className="h-9 w-28 animate-pulse rounded-xl bg-zinc-200/80 dark:bg-zinc-800" />
+                </div>
+              </div>
+
+              {/* Order Timeline Card Skeleton */}
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="mb-4 h-4 w-36 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                <div className="space-y-4">
+                  {Array.from({ length: 4 }).map((_, idx) => (
+                    <div key={idx} className="flex items-start gap-3">
+                      <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-zinc-200/80 dark:bg-zinc-800" />
+                      <div className="flex-1 space-y-1.5 pt-0.5">
+                        <div className="h-3.5 w-36 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                        <div className="h-2.5 w-52 animate-pulse rounded bg-zinc-200/70 dark:bg-zinc-800" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Items / Parcel Details Card Skeleton */}
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="mb-3 h-4 w-32 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div key={idx} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="space-y-1.5">
+                        <div className="h-3.5 w-40 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                        <div className="h-2.5 w-24 animate-pulse rounded bg-zinc-200/70 dark:bg-zinc-800" />
+                      </div>
+                      <div className="h-3.5 w-16 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Payment Summary Card Skeleton */}
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="mb-3 h-4 w-32 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                <div className="space-y-2.5">
+                  <div className="flex justify-between">
+                    <div className="h-3 w-28 animate-pulse rounded bg-zinc-200/80 dark:bg-zinc-800" />
+                    <div className="h-3 w-16 animate-pulse rounded bg-zinc-200/80 dark:bg-zinc-800" />
+                  </div>
+                  <div className="flex justify-between">
+                    <div className="h-3 w-24 animate-pulse rounded bg-zinc-200/80 dark:bg-zinc-800" />
+                    <div className="h-3 w-14 animate-pulse rounded bg-zinc-200/80 dark:bg-zinc-800" />
+                  </div>
+                  <div className="flex justify-between border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
+                    <div className="h-4 w-20 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                    <div className="h-4 w-20 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
+                  </div>
+                </div>
+              </div>
             </div>
           ) : (
             <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
