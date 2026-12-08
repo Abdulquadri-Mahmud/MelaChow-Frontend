@@ -1199,31 +1199,31 @@ export default function GoShopPage() {
         </section>
         )}
 
-        {/* Chowdeck-style Simple Category-Grouped Horizontal Item Rows when inside a Market Storefront */}
-        <div className="mt-5 space-y-6">
+        {/* Category-Grouped 3-Per-Row Compact Product Grid inside Market / Storefront */}
+        <div className="mt-4 space-y-5">
             {loading ? (
-              <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 sm:gap-3.5">
-                {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="w-[126px] shrink-0 rounded-2xl border border-zinc-100 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900 sm:w-[148px]">
-                    <div className="aspect-square w-full animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
-                    <div className="mt-2 h-3.5 w-16 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
-                    <div className="mt-1 h-3 w-full animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2.5">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div key={n} className="rounded-xl border border-zinc-200/75 bg-white p-1.5 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="aspect-square w-full animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-800" />
+                    <div className="mt-1.5 h-3 w-12 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+                    <div className="mt-1 h-2.5 w-full animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
                   </div>
                 ))}
               </div>
             ) : groupedMarketCategories.length === 0 ? (
-              <div className="rounded-3xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="text-sm font-extrabold text-zinc-900 dark:text-white">No items matched your search in {selectedMarket.name}.</p>
+              <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-zinc-800 dark:bg-zinc-900">
+                <p className="text-sm font-bold text-zinc-900 dark:text-white">No items matched your search in {selectedMarket.name}.</p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Try clearing the search or checking another category.</p>
               </div>
             ) : (
               groupedMarketCategories.map((group) => {
                 const isSingleCategorySelected = Boolean(categoryId);
                 return (
-                <section key={group.id} className="space-y-2.5">
+                <section key={group.id} className="space-y-2">
                   {!isSingleCategorySelected && (
                     <div className="flex items-center justify-between px-0.5">
-                      <h3 className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                      <h3 className="text-sm font-extrabold tracking-tight text-zinc-900 dark:text-white sm:text-base">
                         {group.name}
                       </h3>
                       <button
@@ -1237,13 +1237,7 @@ export default function GoShopPage() {
                     </div>
                   )}
 
-                  <div
-                    className={
-                      isSingleCategorySelected
-                        ? "grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3.5"
-                        : "no-scrollbar flex snap-x gap-2.5 overflow-x-auto pb-1 sm:gap-3.5"
-                    }
-                  >
+                  <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2.5">
                     {group.items.map((product) => {
                       const variants = getProductVariants(product);
                       const hasVariants = variants.length > 0;
@@ -1271,26 +1265,24 @@ export default function GoShopPage() {
                         <article
                           key={product.id}
                           onClick={() => openProductModal(product)}
-                          className={`group cursor-pointer rounded-2xl border border-zinc-200/75 bg-white p-2 transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 ${
-                            isSingleCategorySelected ? "w-full" : "w-[126px] shrink-0 snap-start sm:w-[148px]"
-                          }`}
+                          className="group min-w-0 cursor-pointer rounded-xl border border-zinc-200/75 bg-white p-1.5 transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900"
                         >
-                          <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-zinc-50 dark:bg-zinc-800/80">
+                          <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-zinc-50 dark:bg-zinc-800/80">
                             {product.image ? (
                               <img
                                 src={product.image}
                                 alt={product.name}
-                                className="h-full w-full object-contain p-1.5 transition-transform duration-300 group-hover:scale-105"
+                                className="h-full w-full object-contain p-1 transition-transform duration-300 group-hover:scale-105"
                               />
                             ) : (
-                              <div className="grid h-full w-full place-items-center text-2xl">🛍️</div>
+                              <div className="grid h-full w-full place-items-center text-xl">🛍️</div>
                             )}
 
-                            {/* Floating circular + quick-add button or compact -/qty/+ stepper for single-unit items */}
+                            {/* Compact floating + quick-add button or -/qty/+ stepper */}
                             {!hasVariants && totalQtyInCart > 0 ? (
                               <div
                                 onClick={(e) => e.stopPropagation()}
-                                className="absolute bottom-1.5 right-1.5 inline-flex h-7 items-center gap-1 rounded-full bg-[#FF6B00] px-1 text-white"
+                                className="absolute bottom-1 right-1 inline-flex h-6 items-center gap-0.5 rounded-full bg-[#FF6B00] px-0.5 text-white"
                               >
                                 <button
                                   type="button"
@@ -1298,9 +1290,9 @@ export default function GoShopPage() {
                                   aria-label={`Decrease ${product.name}`}
                                   className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/20 active:scale-90"
                                 >
-                                  <Minus size={12} strokeWidth={2.75} />
+                                  <Minus size={11} strokeWidth={2.75} />
                                 </button>
-                                <span className="min-w-[14px] text-center text-[11px] font-extrabold tabular-nums">
+                                <span className="min-w-[12px] text-center text-[10px] font-extrabold tabular-nums">
                                   {totalQtyInCart}
                                 </span>
                                 <button
@@ -1310,7 +1302,7 @@ export default function GoShopPage() {
                                   aria-label={`Increase ${product.name}`}
                                   className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/20 active:scale-90 disabled:opacity-40"
                                 >
-                                  <Plus size={12} strokeWidth={2.75} />
+                                  <Plus size={11} strokeWidth={2.75} />
                                 </button>
                               </div>
                             ) : (
@@ -1319,26 +1311,26 @@ export default function GoShopPage() {
                                 disabled={unavailable}
                                 onClick={handleQuickAdd}
                                 aria-label={`Add ${product.name}`}
-                                className={`absolute bottom-1.5 right-1.5 grid h-8 w-8 place-items-center rounded-full transition active:scale-90 disabled:opacity-40 ${
+                                className={`absolute bottom-1 right-1 grid h-7 w-7 place-items-center rounded-full transition active:scale-90 disabled:opacity-40 ${
                                   totalQtyInCart > 0
                                     ? "bg-[#FF6B00] text-white"
                                     : "border border-zinc-200/80 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
                                 }`}
                               >
                                 {totalQtyInCart > 0 ? (
-                                  <span className="text-xs font-extrabold">{totalQtyInCart}</span>
+                                  <span className="text-[11px] font-extrabold">{totalQtyInCart}</span>
                                 ) : (
-                                  <Plus size={16} strokeWidth={2.5} />
+                                  <Plus size={14} strokeWidth={2.5} />
                                 )}
                               </button>
                             )}
                           </div>
 
-                          <div className="mt-2 px-0.5">
-                            <p className="text-xs font-extrabold text-zinc-900 dark:text-white tabular-nums sm:text-sm">
+                          <div className="mt-1.5 px-0.5">
+                            <p className="truncate text-[11px] font-extrabold text-zinc-900 dark:text-white tabular-nums sm:text-xs">
                               {price > 0 ? naira(price) : "Confirm"}
                             </p>
-                            <h4 className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-snug text-zinc-600 dark:text-zinc-300 sm:text-xs">
+                            <h4 className="mt-0.5 line-clamp-2 min-h-[26px] text-[10.5px] font-medium leading-tight text-zinc-600 dark:text-zinc-300 sm:text-xs">
                               {product.name}
                             </h4>
                           </div>
