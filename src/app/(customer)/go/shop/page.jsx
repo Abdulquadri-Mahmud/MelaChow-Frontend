@@ -124,7 +124,9 @@ export default function GoShopPage() {
   const [selectedMarketId, setSelectedMarketId] = useState("");
   const [browseAllCatalogue, setBrowseAllCatalogue] = useState(false);
   const [closedSheetOpen, setClosedSheetOpen] = useState(false);
+  const [showStickyMarketBar, setShowStickyMarketBar] = useState(false);
   const searchInputRef = useRef(null);
+  const marketTabsSentinelRef = useRef(null);
   const [addresses, setAddresses] = useState([]);
   const [isGuest, setIsGuest] = useState(false);
   const [walletKobo, setWalletKobo] = useState(null);
@@ -583,6 +585,24 @@ export default function GoShopPage() {
     }
   }, [selectedMarket?.id, selectedMarket?.isOpen]);
 
+  // Show compact sticky marketer header + category tabs once user scrolls past hero
+  useEffect(() => {
+    if (!selectedMarket || typeof window === "undefined") {
+      setShowStickyMarketBar(false);
+      return;
+    }
+    const sentinel = marketTabsSentinelRef.current;
+    if (!sentinel) return;
+
+    const handleScroll = () => {
+      const rect = sentinel.getBoundingClientRect();
+      setShowStickyMarketBar(rect.top <= 0);
+    };
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [selectedMarket?.id]);
+
   const selectMarket = (market) => {
     setSelectedMarketId(market.id);
     setBrowseAllCatalogue(false);
@@ -737,9 +757,96 @@ export default function GoShopPage() {
         </header>
       )}
 
-      {/* Sticky Category Text Tabs when inside a Market Storefront */}
+      {/* Compact Fixed Header + Category Tabs when scrolled past the Market Hero */}
+      {selectedMarket && showStickyMarketBar && (
+        <div className="fixed inset-x-0 top-0 z-30 border-b border-zinc-200/80 bg-white/95 shadow-xs backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+          <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-3 py-2.5">
+            <button
+              type="button"
+              onClick={leaveMarketToDirectory}
+              aria-label="Back to markets"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-white"
+            >
+              <ArrowLeft size={17} />
+            </button>
+
+            <h2 className="min-w-0 flex-1 truncate text-center text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              {selectedMarket.name}
+            </h2>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  searchInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  setTimeout(() => searchInputRef.current?.focus(), 250);
+                }}
+                aria-label="Search market items"
+                className="grid h-9 w-9 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-white"
+              >
+                <Search size={17} />
+              </button>
+              {cartCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCartOpen(true)}
+                  aria-label="Open cart"
+                  className="inline-flex h-9 items-center gap-1 rounded-full bg-[#FF6B00] px-2.5 text-xs font-bold text-white shadow-xs"
+                >
+                  <ShoppingBag size={14} />
+                  <span>{cartCount}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {marketCategoriesList.length > 0 && (
+            <div className="no-scrollbar mx-auto flex max-w-3xl items-center gap-5 overflow-x-auto px-4">
+              <button
+                type="button"
+                onClick={() => setCategoryId("")}
+                className={`relative shrink-0 py-2.5 text-xs font-bold transition ${
+                  categoryId === ""
+                    ? "text-zinc-900 dark:text-white"
+                    : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                }`}
+              >
+                All
+                {categoryId === "" && (
+                  <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-zinc-900 dark:bg-white" />
+                )}
+              </button>
+              {marketCategoriesList.map((cat) => {
+                const active = categoryId === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryId(cat.id)}
+                    className={`relative shrink-0 py-2.5 text-xs font-bold transition ${
+                      active
+                        ? "text-zinc-900 dark:text-white"
+                        : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                    }`}
+                  >
+                    {cat.name}
+                    {active && (
+                      <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-zinc-900 dark:bg-white" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Sentinel & Inline Category Text Tabs right below Market Hero */}
+      {selectedMarket && (
+        <div ref={marketTabsSentinelRef} className="h-px w-full" />
+      )}
       {selectedMarket && marketCategoriesList.length > 0 && (
-        <div className="sticky top-0 z-20 border-b border-zinc-200/80 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+        <div className="border-b border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950">
           <div className="no-scrollbar mx-auto flex max-w-3xl items-center gap-5 overflow-x-auto px-4">
             <button
               type="button"
@@ -1170,23 +1277,33 @@ export default function GoShopPage() {
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Try clearing the search or checking another category.</p>
               </div>
             ) : (
-              groupedMarketCategories.map((group) => (
+              groupedMarketCategories.map((group) => {
+                const isSingleCategorySelected = Boolean(categoryId);
+                return (
                 <section key={group.id} className="space-y-2.5">
-                  <div className="flex items-center justify-between px-0.5">
-                    <h3 className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                      {group.name}
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setCategoryId((prev) => (prev === group.id ? "" : group.id))}
-                      className="grid h-7 w-7 place-items-center rounded-full bg-zinc-100 text-zinc-700 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
-                      aria-label={`Filter ${group.name}`}
-                    >
-                      <ArrowRight size={14} />
-                    </button>
-                  </div>
+                  {!isSingleCategorySelected && (
+                    <div className="flex items-center justify-between px-0.5">
+                      <h3 className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                        {group.name}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setCategoryId(group.id)}
+                        className="grid h-7 w-7 place-items-center rounded-full bg-zinc-100 text-zinc-700 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
+                        aria-label={`View all in ${group.name}`}
+                      >
+                        <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  )}
 
-                  <div className="no-scrollbar flex snap-x gap-2.5 overflow-x-auto pb-1 sm:gap-3.5">
+                  <div
+                    className={
+                      isSingleCategorySelected
+                        ? "grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3.5"
+                        : "no-scrollbar flex snap-x gap-2.5 overflow-x-auto pb-1 sm:gap-3.5"
+                    }
+                  >
                     {group.items.map((product) => {
                       const variants = getProductVariants(product);
                       const hasVariants = variants.length > 0;
@@ -1214,7 +1331,9 @@ export default function GoShopPage() {
                         <article
                           key={product.id}
                           onClick={() => openProductModal(product)}
-                          className="group w-[126px] shrink-0 snap-start cursor-pointer rounded-2xl border border-zinc-200/75 bg-white p-2 shadow-xs transition hover:border-zinc-300 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:w-[148px]"
+                          className={`group cursor-pointer rounded-2xl border border-zinc-200/75 bg-white p-2 shadow-xs transition hover:border-zinc-300 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${
+                            isSingleCategorySelected ? "w-full" : "w-[126px] shrink-0 snap-start sm:w-[148px]"
+                          }`}
                         >
                           <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-zinc-50 dark:bg-zinc-800/80">
                             {product.image ? (
@@ -1260,7 +1379,8 @@ export default function GoShopPage() {
                     })}
                   </div>
                 </section>
-              ))
+                );
+              })
             )}
           </div>
         ) : (
