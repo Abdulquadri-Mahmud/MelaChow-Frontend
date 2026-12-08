@@ -156,7 +156,7 @@ export default function LocalMarketsDirectory({
                 key={m.id}
                 type="button"
                 onClick={() => onSelectMarket(m)}
-                className="group block w-full overflow-hidden rounded-2xl border border-zinc-200/70 bg-white text-left transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900"
+                className="group block w-full overflow-hidden rounded-2xl bg-white text-left transition dark:bg-zinc-900"
               >
                 <div className="relative h-28 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 sm:h-32">
                   <img

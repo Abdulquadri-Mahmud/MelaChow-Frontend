@@ -754,7 +754,7 @@ export default function GoShopPage() {
 
       {/* Compact Fixed Header + Category Tabs when scrolled past the Market Hero */}
       {selectedMarket && showStickyMarketBar && (
-        <div className="fixed inset-x-0 top-0 z-30 border-b border-zinc-200/80 bg-white/95 shadow-xs backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+        <div className="fixed inset-x-0 top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-3 py-2.5">
             <button
               type="button"
@@ -786,7 +786,7 @@ export default function GoShopPage() {
                   type="button"
                   onClick={() => setCartOpen(true)}
                   aria-label="Open cart"
-                  className="inline-flex h-9 items-center gap-1 rounded-full bg-[#FF6B00] px-2.5 text-xs font-bold text-white shadow-xs"
+                  className="inline-flex h-9 items-center gap-1 rounded-full bg-[#FF6B00] px-2.5 text-xs font-bold text-white"
                 >
                   <ShoppingBag size={14} />
                   <span>{cartCount}</span>
@@ -1333,9 +1333,9 @@ export default function GoShopPage() {
         {/* Category-Grouped 3-Per-Row Compact Product Grid inside Market / Storefront */}
         <div className="mt-4 space-y-5">
             {loading ? (
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2.5">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
                 {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <div key={n} className="rounded-xl border border-zinc-200/75 bg-white p-1.5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <div key={n} className="rounded-xl bg-white p-1 dark:bg-zinc-900">
                     <div className="aspect-square w-full animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-800" />
                     <div className="mt-1.5 h-3 w-12 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                     <div className="mt-1 h-2.5 w-full animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
@@ -1368,7 +1368,7 @@ export default function GoShopPage() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2.5">
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3">
                     {group.items.map((product) => {
                       const variants = getProductVariants(product);
                       const hasVariants = variants.length > 0;
@@ -1396,7 +1396,7 @@ export default function GoShopPage() {
                         <article
                           key={product.id}
                           onClick={() => openProductModal(product)}
-                          className="group min-w-0 cursor-pointer rounded-xl border border-zinc-200/75 bg-white p-1.5 transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900"
+                          className="group min-w-0 cursor-pointer rounded-xl bg-white p-1 transition dark:bg-zinc-900"
                         >
                           <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-zinc-50 dark:bg-zinc-800/80">
                             {product.image ? (
