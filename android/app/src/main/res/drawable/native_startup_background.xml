@@ -1,42 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- MelaChow brand orange vertical gradient (clean, balanced, premium) -->
+    <!-- Exact solid #EA580C matching windowSplashScreenBackground so there is no white card or edge seam -->
     <item>
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:startColor="#F97316"
-                android:centerColor="#F26511"
-                android:endColor="#EA580C" />
+            <solid android:color="#EA580C" />
         </shape>
     </item>
 
-    <!-- Soft translucent outer ring for subtle depth -->
+    <!-- Centered transparent-backed MelaChow logo directly on the native brand-orange screen -->
     <item
-        android:width="174dp"
-        android:height="174dp"
-        android:gravity="center">
-        <shape android:shape="rectangle">
-            <solid android:color="#24FFFFFF" />
-            <corners android:radius="36dp" />
-        </shape>
-    </item>
-
-    <!-- Crisp pure-white squircle tile matching the app icon -->
-    <item
-        android:width="156dp"
-        android:height="156dp"
-        android:gravity="center">
-        <shape android:shape="rectangle">
-            <solid android:color="#FFFFFF" />
-            <corners android:radius="28dp" />
-        </shape>
-    </item>
-
-    <!-- Exact 1:1 centered MelaChow app icon safely inset inside the rounded tile -->
-    <item
-        android:width="124dp"
-        android:height="124dp"
+        android:width="192dp"
+        android:height="192dp"
         android:gravity="center"
         android:drawable="@drawable/logo" />
 </layer-list>

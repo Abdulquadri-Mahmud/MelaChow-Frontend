@@ -32,6 +32,7 @@ function OrdersContent() {
    const [swiperInstance, setSwiperInstance] = useState(null);
    const [orderFilter, setOrderFilter] = useState("all");
    const [serviceFilter, setServiceFilter] = useState("all");
+   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
 
   // Edit State
@@ -126,16 +127,26 @@ function OrdersContent() {
   };
 
   const { data, isLoading, isPending, isFetching, isError, refetch, isRefetching } = useQuery({
-    queryKey: ["userOrders", user?._id],
+    queryKey: ["unifiedOrders", user?._id || user?.id],
     queryFn: fetchUserOrders,
     enabled: !!user && activeTab === "orders",
     retry: false,
   });
 
+  const handleRefreshOrders = async () => {
+    if (isFetching || isManualRefreshing) return;
+    setIsManualRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  };
+
   const isSessionResolving = !user && (isUserLoading || !hasCheckedSession);
   const isOrdersLoading =
     isSessionResolving ||
-    (Boolean(user) && (isLoading || isPending || (isFetching && !data)));
+    (Boolean(user) && (isLoading || isPending || isManualRefreshing || (isFetching && !data)));
 
   const orders = data?.orders || [];
   const getOrderStatus = (order) => String(order?.orderStatus || order?.status || "pending").toLowerCase().replace(/[\s-]+/g, "_");
@@ -159,7 +170,7 @@ function OrdersContent() {
   ];
   const serviceScopedOrders = serviceFilter === "all"
     ? orders
-    : orders.filter((order) => order._service === serviceFilter);
+    : orders.filter((order) => (order._service || "food") === serviceFilter);
   const filteredOrders = orderFilter === "all"
     ? serviceScopedOrders
     : serviceScopedOrders.filter((order) => getOrderCategory(order) === orderFilter);
@@ -498,30 +509,41 @@ function OrdersContent() {
                    </div>
                  ) : isOrdersLoading ? (
                    <>
-                     {/* Service Tabs with Loading Skeleton Counts */}
-                     <div className="no-scrollbar -mx-2 flex gap-1.5 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Loading service filters">
-                       {serviceFilterOptions.map((option) => {
-                         const selected = serviceFilter === option.id;
-                         return (
-                           <button
-                             key={option.id}
-                             type="button"
-                             disabled
-                             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${selected
-                               ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
-                               : "border-zinc-200 bg-white text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
-                             }`}
-                           >
-                             {option.label}
-                             <span
-                               className={`inline-block h-3 w-4 animate-pulse rounded-full ${selected
-                                 ? "bg-white/30 dark:bg-zinc-900/25"
-                                 : "bg-zinc-200 dark:bg-zinc-700"
+                     {/* Service Tabs with Loading Skeleton Counts + Refresh */}
+                     <div className="flex items-center gap-2">
+                       <div className="no-scrollbar -mx-2 flex flex-1 gap-1.5 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Loading service filters">
+                         {serviceFilterOptions.map((option) => {
+                           const selected = serviceFilter === option.id;
+                           return (
+                             <button
+                               key={option.id}
+                               type="button"
+                               disabled
+                               className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${selected
+                                 ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                                 : "border-zinc-200 bg-white text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
                                }`}
-                             />
-                           </button>
-                         );
-                       })}
+                             >
+                               {option.label}
+                               <span
+                                 className={`inline-block h-3 w-4 animate-pulse rounded-full ${selected
+                                   ? "bg-white/30 dark:bg-zinc-900/25"
+                                   : "bg-zinc-200 dark:bg-zinc-700"
+                                 }`}
+                               />
+                             </button>
+                           );
+                         })}
+                       </div>
+                       <button
+                         type="button"
+                         onClick={handleRefreshOrders}
+                         disabled
+                         aria-label="Refreshing orders"
+                         className="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
+                       >
+                         <RefreshCw size={14} className="animate-spin" />
+                       </button>
                      </div>
 
                      {/* Status Tabs with Loading Skeleton Counts */}
@@ -574,11 +596,11 @@ function OrdersContent() {
                        Something went wrong on our end. Your orders are safe — please try again.
                      </p>
                      <button
-                       onClick={() => refetch()}
-                       disabled={isRefetching}
+                       onClick={handleRefreshOrders}
+                       disabled={isRefetching || isFetching}
                        className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded px-6 py-3 mb-4 transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
                      >
-                       <RefreshCw size={20} className={isRefetching ? "animate-spin" : ""} />
+                       <RefreshCw size={20} className={isRefetching || isFetching ? "animate-spin" : ""} />
                        Retry
                      </button>
                      <Link href="/support" className="text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-400 transition-colors font-medium">
@@ -586,7 +608,17 @@ function OrdersContent() {
                      </Link>
                    </motion.div>
                  ) : orders.length === 0 ? (
-                   <div className="text-center py-16 bg-white dark:bg-zinc-900 rounded border border-zinc-100 dark:border-zinc-800">
+                   <div className="relative text-center py-16 bg-white dark:bg-zinc-900 rounded border border-zinc-100 dark:border-zinc-800">
+                     <button
+                       type="button"
+                       onClick={handleRefreshOrders}
+                       disabled={isFetching || isRefetching || isManualRefreshing}
+                       aria-label="Refresh orders"
+                       title="Refresh orders"
+                       className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-orange-300 hover:text-orange-600 active:scale-95 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                     >
+                       <RefreshCw size={14} className={isFetching || isRefetching || isManualRefreshing ? "animate-spin text-orange-500" : ""} />
+                     </button>
                      <div className="w-16 h-16 bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center mx-auto mb-4">
                        <ShoppingBag className="text-zinc-400" size={24} />
                      </div>
@@ -595,29 +627,41 @@ function OrdersContent() {
                    </div>
                  ) : (
                    <>
-                   <div className="no-scrollbar -mx-2 flex gap-1.5 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Filter by service">
-                     {serviceFilterOptions.map((option) => {
-                       const count = option.id === "all"
-                         ? orders.length
-                         : orders.filter((order) => order._service === option.id).length;
-                       const selected = serviceFilter === option.id;
-                       return (
-                         <button
-                           key={option.id}
-                           type="button"
-                           role="tab"
-                           aria-selected={selected}
-                           onClick={() => setServiceFilter(option.id)}
-                           className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${selected
-                             ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
-                             : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                           }`}
-                         >
-                           {option.label}
-                           <span className={`text-[10px] tabular-nums ${selected ? "opacity-80" : "text-zinc-400"}`}>{count}</span>
-                         </button>
-                       );
-                     })}
+                   <div className="flex items-center gap-2">
+                     <div className="no-scrollbar -mx-2 flex flex-1 gap-1.5 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Filter by service">
+                       {serviceFilterOptions.map((option) => {
+                         const count = option.id === "all"
+                           ? orders.length
+                           : orders.filter((order) => (order._service || "food") === option.id).length;
+                         const selected = serviceFilter === option.id;
+                         return (
+                           <button
+                             key={option.id}
+                             type="button"
+                             role="tab"
+                             aria-selected={selected}
+                             onClick={() => setServiceFilter(option.id)}
+                             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${selected
+                               ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                               : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                             }`}
+                           >
+                             {option.label}
+                             <span className={`text-[10px] tabular-nums ${selected ? "opacity-80" : "text-zinc-400"}`}>{count}</span>
+                           </button>
+                         );
+                       })}
+                     </div>
+                     <button
+                       type="button"
+                       onClick={handleRefreshOrders}
+                       disabled={isFetching || isRefetching || isManualRefreshing}
+                       aria-label="Refresh orders"
+                       title="Refresh orders"
+                       className="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-orange-300 hover:text-orange-600 active:scale-95 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                     >
+                       <RefreshCw size={14} className={isFetching || isRefetching || isManualRefreshing ? "animate-spin text-orange-500" : ""} />
+                     </button>
                    </div>
                    <div className="no-scrollbar -mx-2 flex gap-2 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Filter orders">
                      {orderFilterOptions.map((option) => {
@@ -649,8 +693,13 @@ function OrdersContent() {
                        <button type="button" onClick={() => { setOrderFilter("all"); setServiceFilter("all"); }} className="mt-2 text-xs font-semibold text-orange-600">Show all orders</button>
                      </div>
                    ) : filteredOrders.map((order) => {
-                     const isShop = order._service === "shop";
-                     const isSend = order._service === "send";
+                     const svc = order._service || "food";
+                     const isShop = svc === "shop";
+                     const isSend = svc === "send";
+                     const displayRef = order._displayRef || order.orderReference || order.orderId || order._id || order.id || "";
+                     const orderHref = order._href || (isShop ? `/go/orders/${order.id}?type=shop` : isSend ? `/go/orders/${order.id}?type=send` : `/track-orders/${displayRef}`);
+                     const amountNaira = order._amountNaira ?? Number(order.total || 0);
+                     const uniqueKey = order._uniqueKey || `${svc}-${order._id || order.id || displayRef}`;
                      const status = getOrderStatus(order);
                      const serviceBadge = isShop
                        ? { label: "Go Shop", cls: "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25" }
@@ -660,8 +709,8 @@ function OrdersContent() {
 
                      return (
                      <div
-                       key={order._uniqueKey}
-                       onClick={() => router.push(order._href)}
+                       key={uniqueKey}
+                       onClick={() => router.push(orderHref)}
                        className="group cursor-pointer rounded-xl border border-zinc-200/80 bg-white p-2.5 transition-all hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
                      >
                        <div className="mb-2 flex items-center justify-between gap-2">
@@ -670,10 +719,10 @@ function OrdersContent() {
                              <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${serviceBadge.cls}`}>
                                {serviceBadge.label}
                              </span>
-                             <span className="truncate text-xs font-semibold text-zinc-900 dark:text-white">#{order._displayRef}</span>
+                             <span className="truncate text-xs font-semibold text-zinc-900 dark:text-white">#{displayRef}</span>
                              <button
                                type="button"
-                               onClick={(event) => copyOrderId(event, order._displayRef)}
+                               onClick={(event) => copyOrderId(event, displayRef)}
                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-zinc-100 bg-zinc-50 text-zinc-400 transition-all hover:border-orange-200 hover:bg-orange-50 hover:text-orange-600 active:scale-95 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-orange-500/30 dark:hover:bg-orange-500/10 dark:hover:text-orange-300"
                                aria-label="Copy order ID"
                              >
@@ -736,7 +785,7 @@ function OrdersContent() {
                          )}
                          <div className="shrink-0 text-right">
                            <p className="text-[9px] font-medium text-zinc-400">Amount paid</p>
-                           <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">₦{order._amountNaira?.toLocaleString()}</p>
+                           <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">₦{amountNaira.toLocaleString()}</p>
                          </div>
                        </div>
                      </div>
