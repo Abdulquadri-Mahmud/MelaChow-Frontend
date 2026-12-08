@@ -665,7 +665,6 @@ export default function GoShopPage() {
             else router.push("/home");
           }}
           onSelectMarket={selectMarket}
-          onBrowseAllCatalogue={() => setBrowseAllCatalogue(true)}
           cartCount={cartCount}
           onOpenCart={() => {
             setBrowseAllCatalogue(true);
@@ -742,13 +741,27 @@ export default function GoShopPage() {
       {selectedMarket && marketCategoriesList.length > 0 && (
         <div className="sticky top-0 z-20 border-b border-zinc-200/80 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
           <div className="no-scrollbar mx-auto flex max-w-3xl items-center gap-5 overflow-x-auto px-4">
+            <button
+              type="button"
+              onClick={() => setCategoryId("")}
+              className={`relative shrink-0 py-3 text-xs font-bold transition ${
+                categoryId === ""
+                  ? "text-zinc-900 dark:text-white"
+                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+              }`}
+            >
+              All
+              {categoryId === "" && (
+                <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-zinc-900 dark:bg-white" />
+              )}
+            </button>
             {marketCategoriesList.map((cat) => {
               const active = categoryId === cat.id;
               return (
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() => setCategoryId((prev) => (prev === cat.id ? "" : cat.id))}
+                  onClick={() => setCategoryId(cat.id)}
                   className={`relative shrink-0 py-3 text-xs font-bold transition ${
                     active
                       ? "text-zinc-900 dark:text-white"
@@ -1138,13 +1151,13 @@ export default function GoShopPage() {
         </section>
         )}
 
-        {/* Chowdeck-style Simple Category-Grouped 3-Across Item Rows when inside a Market Storefront */}
+        {/* Chowdeck-style Simple Category-Grouped Horizontal Item Rows when inside a Market Storefront */}
         {selectedMarket ? (
           <div className="mt-5 space-y-6">
             {loading ? (
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <div key={n} className="rounded-2xl border border-zinc-100 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 sm:gap-3.5">
+                {[1, 2, 3, 4].map((n) => (
+                  <div key={n} className="w-[126px] shrink-0 rounded-2xl border border-zinc-100 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900 sm:w-[148px]">
                     <div className="aspect-square w-full animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
                     <div className="mt-2 h-3.5 w-16 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                     <div className="mt-1 h-3 w-full animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
@@ -1173,7 +1186,7 @@ export default function GoShopPage() {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
+                  <div className="no-scrollbar flex snap-x gap-2.5 overflow-x-auto pb-1 sm:gap-3.5">
                     {group.items.map((product) => {
                       const variants = getProductVariants(product);
                       const hasVariants = variants.length > 0;
@@ -1188,10 +1201,6 @@ export default function GoShopPage() {
 
                       const handleQuickAdd = (e) => {
                         e.stopPropagation();
-                        if (selectedMarket.isOpen === false) {
-                          setClosedSheetOpen(true);
-                          return;
-                        }
                         if (unavailable) return;
                         if (hasVariants) {
                           openProductModal(product);
@@ -1204,14 +1213,8 @@ export default function GoShopPage() {
                       return (
                         <article
                           key={product.id}
-                          onClick={() => {
-                            if (selectedMarket.isOpen === false) {
-                              setClosedSheetOpen(true);
-                              return;
-                            }
-                            openProductModal(product);
-                          }}
-                          className="group cursor-pointer rounded-2xl border border-zinc-200/75 bg-white p-2 shadow-xs transition hover:border-zinc-300 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+                          onClick={() => openProductModal(product)}
+                          className="group w-[126px] shrink-0 snap-start cursor-pointer rounded-2xl border border-zinc-200/75 bg-white p-2 shadow-xs transition hover:border-zinc-300 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:w-[148px]"
                         >
                           <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-zinc-50 dark:bg-zinc-800/80">
                             {product.image ? (

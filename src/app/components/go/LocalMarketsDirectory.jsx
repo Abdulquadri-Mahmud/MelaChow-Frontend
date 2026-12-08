@@ -116,15 +116,6 @@ export default function LocalMarketsDirectory({
           <h2 className="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
             {vertical === "all" ? "All Local Markets & Stores" : VERTICAL_LABELS[vertical] || "Stores"}
           </h2>
-          {onBrowseAllCatalogue && (
-            <button
-              type="button"
-              onClick={onBrowseAllCatalogue}
-              className="text-xs font-bold text-[#FF6B00] hover:underline"
-            >
-              Browse All Items
-            </button>
-          )}
         </div>
 
         {/* Market Cards */}
@@ -145,17 +136,8 @@ export default function LocalMarketsDirectory({
             <Store size={28} className="mx-auto text-zinc-400" />
             <p className="mt-2 text-sm font-bold text-zinc-900 dark:text-white">No markets found</p>
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Try a different search or browse the full Go Shop catalogue.
+              Try a different search or check another store category.
             </p>
-            {onBrowseAllCatalogue && (
-              <button
-                type="button"
-                onClick={onBrowseAllCatalogue}
-                className="mt-4 rounded-xl bg-[#FF6B00] px-4 py-2 text-xs font-bold text-white"
-              >
-                Browse Full Catalogue
-              </button>
-            )}
           </div>
         ) : (
           <div className="space-y-5">
