@@ -22,8 +22,9 @@ import {
   Star,
   Wallet,
   Gift,
-  Moon,
-  Sun,
+  ShoppingBag,
+  Truck,
+  Package,
 } from "lucide-react";
 import { useTheme } from "@/app/context/ThemeContext";
 import DeleteModal from "./DeleteModal";
@@ -35,11 +36,11 @@ const MobileSettingsGroup = ({ title, children }) => {
   return (
     <div className="space-y-3">
       <div className="px-3 sm:px-4">
-        <h2 className="text-xs font-black uppercase text-orange-600/80 dark:text-orange-400/90 tracking-[0.16em] italic">
+        <h2 className="text-xs font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-[0.16em]">
           {title}
         </h2>
       </div>
-      <div className="bg-white dark:bg-zinc-900 border border-orange-100/80 dark:border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm shadow-orange-500/5 dark:shadow-none divide-y divide-orange-100/60 dark:divide-zinc-800/70">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-800/70">
         {children}
       </div>
     </div>
@@ -224,6 +225,27 @@ const User_Profile = ({ userData, isLoading }) => {
 
       {/* Actions & Settings Groups */}
       <div className="mx-3 space-y-7">
+        <MobileSettingsGroup title="MelaChow Go">
+          <MobileActionRow
+            icon={ShoppingBag}
+            title="MelaChow Go Shop"
+            subtitle="Shop local markets, groceries, and everyday essentials"
+            href="/go/shop"
+          />
+          <MobileActionRow
+            icon={Truck}
+            title="MelaChow Go Send"
+            subtitle="Send packages and parcels anywhere nearby"
+            href="/go/send"
+          />
+          <MobileActionRow
+            icon={Package}
+            title="Go Orders"
+            subtitle="Track your Go Shop and Go Send deliveries"
+            href="/go/orders"
+          />
+        </MobileSettingsGroup>
+
         <MobileSettingsGroup title="Account Settings">
           <MobileActionRow
             icon={User}

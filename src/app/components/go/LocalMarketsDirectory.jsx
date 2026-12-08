@@ -80,7 +80,7 @@ export default function LocalMarketsDirectory({
               <button
                 type="button"
                 onClick={onOpenCart}
-                className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-[#FF6B00] px-3 text-xs font-bold text-white shadow-sm"
+                className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-[#FF6B00] px-3 text-xs font-bold text-white"
               >
                 <ShoppingBag size={14} />
                 <span>{cartCount}</span>
@@ -133,7 +133,7 @@ export default function LocalMarketsDirectory({
           <div className="space-y-4">
             {[1, 2].map((n) => (
               <div key={n} className="overflow-hidden rounded-2xl border border-zinc-100 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="h-44 animate-pulse bg-zinc-200 dark:bg-zinc-800" />
+                <div className="h-28 animate-pulse bg-zinc-200 dark:bg-zinc-800 sm:h-32" />
                 <div className="space-y-2 p-3.5">
                   <div className="h-4 w-48 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                   <div className="h-3 w-36 animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
@@ -158,7 +158,7 @@ export default function LocalMarketsDirectory({
                 onClick={() => onSelectMarket(m)}
                 className="group block w-full overflow-hidden rounded-2xl border border-zinc-200/70 bg-white text-left transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900"
               >
-                <div className="relative h-32 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 sm:h-40">
+                <div className="relative h-28 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 sm:h-32">
                   <img
                     src={m.coverImage || "/go/shop-card.jpg"}
                     alt={m.name}
@@ -169,7 +169,7 @@ export default function LocalMarketsDirectory({
                   {!m.isOpen && (
                     <div className="absolute inset-0 bg-black/20" />
                   )}
-                  <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-bold text-zinc-800 shadow-xs backdrop-blur dark:bg-zinc-900/90 dark:text-zinc-200">
+                  <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-bold text-zinc-800 backdrop-blur dark:bg-zinc-900/90 dark:text-zinc-200">
                     {VERTICAL_LABELS[m.storeCategory] || "Local Market"}
                   </span>
                 </div>
