@@ -11,7 +11,7 @@ const services = [
     image: "/go/shop-card.jpg",
     imageAlt: "Fresh groceries ready for delivery",
     icon: ShoppingCart,
-    iconBg: "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100",
+    iconBg: "bg-[#FF6B00] text-white",
     ctaTone: "text-[#FF6B00] dark:text-orange-400",
   },
   {
@@ -22,36 +22,36 @@ const services = [
     image: "/go/send-card.jpg",
     imageAlt: "Parcel boxes ready for delivery",
     icon: Send,
-    iconBg: "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100",
-    ctaTone: "text-zinc-800 dark:text-zinc-200",
+    iconBg: "bg-[#4A1E0A] text-white",
+    ctaTone: "text-[#4A1E0A] dark:text-orange-300",
   },
 ];
 
 export default function MelaChowGoFeature() {
   return (
-    <section className="overflow-hidden rounded-[16px] border border-zinc-200/80 bg-orange-50 p-2 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+    <section className="overflow-hidden rounded-[16px] border border-[#FFE3CA] bg-[#FFF6EE] p-2 shadow-[0_3px_12px_rgba(74,30,10,0.06)] dark:border-zinc-800 dark:bg-zinc-900">
       <header className="mb-2 flex items-center justify-between gap-2 px-0.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#FF6B00] text-white shadow-sm shadow-[#FF6B00]/30">
             <ShoppingBag size={14} />
           </span>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-extrabold leading-none tracking-tight text-zinc-900 dark:text-zinc-100">
+              <h2 className="text-sm font-extrabold leading-none tracking-tight text-[#4A1E0A] dark:text-zinc-100">
                 MelaChow Go
               </h2>
-              <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-emerald-700 dark:bg-zinc-800 dark:text-emerald-400">
+              <span className="rounded-full bg-[#16A34A] px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white">
                 New
               </span>
             </div>
-            <p className="mt-0.5 truncate text-[10px] leading-tight text-zinc-500 dark:text-zinc-400">
+            <p className="mt-0.5 truncate text-[10px] leading-tight text-[#68351E] dark:text-zinc-400">
               Get essentials &amp; send parcels with ease.
             </p>
           </div>
         </div>
         <Link
           href="/go/orders"
-          className="shrink-0 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[10px] font-extrabold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+          className="shrink-0 rounded-full border border-[#FFD6B5] bg-white px-2.5 py-1 text-[10px] font-extrabold text-[#4A1E0A] transition hover:border-[#FF6B00] hover:text-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
         >
           Orders
         </Link>
@@ -62,9 +62,9 @@ export default function MelaChowGoFeature() {
           <Link
             key={href}
             href={href}
-            className="group flex min-h-[88px] items-stretch overflow-hidden rounded-[13px] border border-zinc-200/80 bg-white shadow-xs transition hover:border-zinc-300 hover:shadow dark:border-zinc-800 dark:bg-zinc-800/95 sm:min-h-[100px]"
+            className="group flex min-h-[88px] items-stretch overflow-hidden rounded-[13px] border border-[#FFE5D0] bg-white shadow-sm transition hover:border-[#FF6B00] hover:shadow dark:border-zinc-800 dark:bg-zinc-800/95 sm:min-h-[100px]"
           >
-            <div className="relative w-[38%] shrink-0 overflow-hidden bg-zinc-100 dark:bg-zinc-900">
+            <div className="relative w-[38%] shrink-0 overflow-hidden bg-[#FFF3E8] dark:bg-zinc-900">
               <Image
                 src={image}
                 alt={imageAlt}
