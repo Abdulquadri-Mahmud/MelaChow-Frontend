@@ -24,17 +24,24 @@ export default function GoOrdersPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([goApi.shopOrders(), goApi.sendOrders()])
-      .then(([shop, send]) => {
+    Promise.allSettled([goApi.shopOrders(), goApi.sendOrders()])
+      .then(([shopRes, sendRes]) => {
         if (!active) return;
+        const shopOrders = shopRes.status === "fulfilled" ? (shopRes.value?.orders || []) : [];
+        const sendOrders = sendRes.status === "fulfilled" ? (sendRes.value?.orders || []) : [];
+        if (shopRes.status === "rejected" && sendRes.status === "rejected") {
+          setError(
+            shopRes.reason?.response?.data?.message ||
+            sendRes.reason?.response?.data?.message ||
+            "Sign in to view your MelaChow Go orders."
+          );
+          return;
+        }
         const rows = [
-          ...(shop.orders || []).map((o) => ({ ...o, service: "shop" })),
-          ...(send.orders || []).map((o) => ({ ...o, service: "send" })),
+          ...shopOrders.map((o) => ({ ...o, service: "shop" })),
+          ...sendOrders.map((o) => ({ ...o, service: "send" })),
         ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
         setOrders(rows);
-      })
-      .catch((err) => {
-        if (active) setError(err.response?.data?.message || "Sign in to view your MelaChow Go orders.");
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
