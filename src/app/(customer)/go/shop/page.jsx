@@ -401,6 +401,11 @@ export default function GoShopPage() {
     });
   };
 
+  const selectedMarket = useMemo(
+    () => markets.find((m) => m.id === selectedMarketId) || null,
+    [markets, selectedMarketId]
+  );
+
   const resolveProductStorefront = (product) => {
     const bp = (product?.branchProducts || []).find(
       (row) => row?.fulfillmentSource?.id || row?.fulfillmentSourceId
@@ -666,11 +671,6 @@ export default function GoShopPage() {
       setSubmitting(false);
     }
   };
-
-  const selectedMarket = useMemo(
-    () => markets.find((m) => m.id === selectedMarketId) || null,
-    [markets, selectedMarketId]
-  );
 
   // Auto-open the slide-up Closed sheet when landing on a closed market
   useEffect(() => {
