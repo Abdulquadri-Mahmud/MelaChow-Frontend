@@ -31,6 +31,9 @@ import { useUserStorage } from "@/app/hooks/useUserStorage";
 import DeliveryPinField from "@/app/components/DeliveryPinField";
 import AddressAutocomplete from "@/app/components/AddressAutocomplete";
 import { getDeliveryPosition, reverseGeocodeWithOpenStreetMap } from "@/app/lib/deliveryGeolocation";
+import LocalMarketsDirectory from "@/app/components/go/LocalMarketsDirectory";
+import MarketStorefrontHeader from "@/app/components/go/MarketStorefrontHeader";
+import StoreClosedBottomSheet from "@/app/components/go/StoreClosedBottomSheet";
 
 const CART_KEY = "melachow-go-shop-cart-v1";
 const GO_CATEGORIES_CACHE_KEY = "melachow_go_shop_categories_v1";
@@ -116,6 +119,12 @@ export default function GoShopPage() {
   });
 
   const [products, setProducts] = useState([]);
+  const [markets, setMarkets] = useState([]);
+  const [marketsLoading, setMarketsLoading] = useState(true);
+  const [selectedMarketId, setSelectedMarketId] = useState("");
+  const [browseAllCatalogue, setBrowseAllCatalogue] = useState(false);
+  const [closedSheetOpen, setClosedSheetOpen] = useState(false);
+  const searchInputRef = useRef(null);
   const [addresses, setAddresses] = useState([]);
   const [isGuest, setIsGuest] = useState(false);
   const [walletKobo, setWalletKobo] = useState(null);
@@ -165,6 +174,9 @@ export default function GoShopPage() {
     cartHydratedRef.current = true;
     try {
       const params = new URLSearchParams(window.location.search);
+      const urlMarket = params.get("market");
+      if (urlMarket) setSelectedMarketId(urlMarket);
+      if (params.get("all") === "1") setBrowseAllCatalogue(true);
       if (params.get("openCart") === "1") {
         setCartOpen(true);
         params.delete("openCart");
@@ -193,13 +205,20 @@ export default function GoShopPage() {
     let active = true;
     (async () => {
       try {
-        const prodRes = await goApi.products();
+        const [prodRes, mktRes] = await Promise.all([
+          goApi.products(),
+          goApi.markets().catch(() => ({ markets: [] })),
+        ]);
         if (!active) return;
         setProducts(prodRes.products || []);
+        setMarkets(mktRes.markets || []);
       } catch (err) {
         if (active) setError(err.response?.data?.message || "Could not load MelaChow Go Shop catalogue.");
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          setMarketsLoading(false);
+        }
       }
 
       try {
@@ -550,82 +569,232 @@ export default function GoShopPage() {
     }
   };
 
+  const selectedMarket = useMemo(
+    () => markets.find((m) => m.id === selectedMarketId) || null,
+    [markets, selectedMarketId]
+  );
+
+  // Auto-open the slide-up Closed sheet when landing on a closed market
+  useEffect(() => {
+    if (selectedMarket && selectedMarket.isOpen === false) {
+      setClosedSheetOpen(true);
+    } else {
+      setClosedSheetOpen(false);
+    }
+  }, [selectedMarket?.id, selectedMarket?.isOpen]);
+
+  const selectMarket = (market) => {
+    setSelectedMarketId(market.id);
+    setBrowseAllCatalogue(false);
+    setCategoryId("");
+    setQuery("");
+    if (market.isOpen === false) setClosedSheetOpen(true);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("market", market.id);
+      url.searchParams.delete("all");
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+
+  const leaveMarketToDirectory = () => {
+    setSelectedMarketId("");
+    setBrowseAllCatalogue(false);
+    setClosedSheetOpen(false);
+    setCategoryId("");
+    setQuery("");
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("market");
+      url.searchParams.delete("all");
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+
+  // Products scoped to the selected market (falls back to branch products if source has none tagged yet)
+  const marketScopedProducts = useMemo(() => {
+    if (!selectedMarket) return products;
+    const exact = products.filter((p) =>
+      (p.branchProducts || []).some((bp) => (bp.fulfillmentSourceId || bp.fulfillmentSource?.id) === selectedMarket.id)
+    );
+    if (exact.length > 0) return exact;
+    return products.filter((p) =>
+      (p.branchProducts || []).some((bp) => bp.branchId === selectedMarket.branchId)
+    );
+  }, [products, selectedMarket]);
+
+  // Group filtered products by category for the clean Chowdeck-style 3-across storefront rows
+  const groupedMarketCategories = useMemo(() => {
+    if (!selectedMarket) return [];
+    const map = new Map();
+    const q = query.trim().toLowerCase();
+    for (const p of marketScopedProducts) {
+      if (categoryId && p.categoryId !== categoryId) continue;
+      if (q && !`${p.name} ${p.brand || ""} ${p.unit || ""}`.toLowerCase().includes(q)) continue;
+      const cid = p.categoryId || "other";
+      const cname = p.category?.name || "Featured Items";
+      if (!map.has(cid)) map.set(cid, { id: cid, name: cname, items: [] });
+      map.get(cid).items.push(p);
+    }
+    return Array.from(map.values());
+  }, [selectedMarket, marketScopedProducts, categoryId, query]);
+
+  const marketCategoriesList = useMemo(() => {
+    if (!selectedMarket) return [];
+    const seen = new Map();
+    for (const p of marketScopedProducts) {
+      const cid = p.categoryId || "other";
+      const cname = p.category?.name || "Featured Items";
+      if (!seen.has(cid)) seen.set(cid, { id: cid, name: cname });
+    }
+    return Array.from(seen.values());
+  }, [selectedMarket, marketScopedProducts]);
+
+  const selectedAddressObj = addresses.find((a) => String(a.id || a._id) === String(addressId)) || addresses[0];
+  const showMarketsDirectory = !selectedMarket && !browseAllCatalogue && (marketsLoading || markets.length > 0);
+
+  if (showMarketsDirectory) {
+    return (
+      <>
+        <LocalMarketsDirectory
+          markets={markets}
+          loading={marketsLoading}
+          selectedAddressLabel={selectedAddressObj?.addressLine || selectedAddressObj?.label || ""}
+          onBack={() => {
+            if (typeof window !== "undefined" && window.history.length > 1) router.back();
+            else router.push("/home");
+          }}
+          onSelectMarket={selectMarket}
+          onBrowseAllCatalogue={() => setBrowseAllCatalogue(true)}
+          cartCount={cartCount}
+          onOpenCart={() => {
+            setBrowseAllCatalogue(true);
+            setCartOpen(true);
+          }}
+        />
+      </>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-zinc-50 pb-36 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-3 py-2.5">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof window !== "undefined" && window.history.length > 1) {
-                  router.back();
-                } else {
-                  router.push("/home");
-                }
-              }}
-              className="grid h-8 w-8 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100"
-              aria-label="Go back"
-            >
-              <ArrowLeft size={16} />
-            </button>
-            <div>
-              <p className="text-[10px] font-bold text-orange-600">MelaChow Go</p>
-              <h1 className="text-base font-extrabold leading-tight">Shop</h1>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/go/orders"
-              className="rounded-full border border-zinc-200 px-2.5 py-1 text-[11px] font-bold hover:border-orange-400 dark:border-zinc-700"
-            >
-              Orders
-            </Link>
-            <div className="relative inline-flex shrink-0">
+      {selectedMarket ? (
+        <MarketStorefrontHeader
+          market={selectedMarket}
+          onBack={leaveMarketToDirectory}
+          onFocusSearch={() => searchInputRef.current?.focus()}
+          cartCount={cartCount}
+          onOpenCart={() => setCartOpen(true)}
+        />
+      ) : (
+        <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+          <div className="mx-auto flex max-w-3xl items-center justify-between px-3 py-2.5">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setCartOpen(true)}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-600 text-white shadow-sm transition hover:bg-orange-700"
-                aria-label="Open shopping cart"
+                onClick={() => {
+                  if (markets.length > 0) {
+                    leaveMarketToDirectory();
+                  } else if (typeof window !== "undefined" && window.history.length > 1) {
+                    router.back();
+                  } else {
+                    router.push("/home");
+                  }
+                }}
+                className="grid h-8 w-8 place-items-center rounded-full bg-zinc-100 text-zinc-900 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100"
+                aria-label="Go back"
               >
-                <ShoppingCart size={18} />
+                <ArrowLeft size={16} />
               </button>
-              {cartCount > 0 && (
-                <span className="pointer-events-none absolute -right-1 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-zinc-900 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:bg-white dark:text-zinc-900 dark:ring-zinc-950">
-                  {cartCount}
-                </span>
-              )}
+              <div>
+                <p className="text-[10px] font-bold text-orange-600">MelaChow Go</p>
+                <h1 className="text-base font-extrabold leading-tight">Shop</h1>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/go/orders"
+                className="rounded-full border border-zinc-200 px-2.5 py-1 text-[11px] font-bold hover:border-orange-400 dark:border-zinc-700"
+              >
+                Orders
+              </Link>
+              <div className="relative inline-flex shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCartOpen(true)}
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-600 text-white shadow-sm transition hover:bg-orange-700"
+                  aria-label="Open shopping cart"
+                >
+                  <ShoppingCart size={18} />
+                </button>
+                {cartCount > 0 && (
+                  <span className="pointer-events-none absolute -right-1 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-zinc-900 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:bg-white dark:text-zinc-900 dark:ring-zinc-950">
+                    {cartCount}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
+        </header>
+      )}
+
+      {/* Sticky Category Text Tabs when inside a Market Storefront */}
+      {selectedMarket && marketCategoriesList.length > 0 && (
+        <div className="sticky top-0 z-20 border-b border-zinc-200/80 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+          <div className="no-scrollbar mx-auto flex max-w-3xl items-center gap-5 overflow-x-auto px-4">
+            {marketCategoriesList.map((cat) => {
+              const active = categoryId === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoryId((prev) => (prev === cat.id ? "" : cat.id))}
+                  className={`relative shrink-0 py-3 text-xs font-bold transition ${
+                    active
+                      ? "text-zinc-900 dark:text-white"
+                      : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  {cat.name}
+                  {active && (
+                    <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-zinc-900 dark:bg-white" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </header>
+      )}
 
       <div className="mx-auto max-w-3xl px-3 pt-3">
-        {/* Hero Banner with real /go/shop-hero.jpg artwork */}
-        <section className="relative isolate overflow-hidden rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
-          <div className="absolute inset-y-0 right-0 -z-20 w-[56%] sm:w-[48%]">
-            <Image src="/go/shop-hero.jpg" alt="Everyday essentials delivered" fill priority sizes="(max-width: 640px) 60vw, 45vw" className="object-cover object-center" />
-          </div>
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white via-white/95 to-transparent dark:from-zinc-900 dark:via-zinc-900/92 dark:to-transparent" />
-          <div className="max-w-[62%] sm:max-w-sm">
-            <h2 className="text-lg font-extrabold leading-tight text-zinc-900 dark:text-white sm:text-2xl">
-              Your Everyday Essentials <span className="text-orange-600">Delivered!</span>
-            </h2>
-            <p className="mt-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 sm:text-xs">
-              Shop from our catalogue or request anything.
-            </p>
-            <div className="mt-2 h-1 w-16 rounded-full bg-orange-600" />
-          </div>
-        </section>
+        {/* Generic Hero Banner only shown in combined catalogue view */}
+        {!selectedMarket && (
+          <section className="relative isolate overflow-hidden rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+            <div className="absolute inset-y-0 right-0 -z-20 w-[56%] sm:w-[48%]">
+              <Image src="/go/shop-hero.jpg" alt="Everyday essentials delivered" fill priority sizes="(max-width: 640px) 60vw, 45vw" className="object-cover object-center" />
+            </div>
+            <div className="absolute inset-0 -z-10 bg-gradient-to-r from-white via-white/95 to-transparent dark:from-zinc-900 dark:via-zinc-900/92 dark:to-transparent" />
+            <div className="max-w-[62%] sm:max-w-sm">
+              <h2 className="text-lg font-extrabold leading-tight text-zinc-900 dark:text-white sm:text-2xl">
+                Your Everyday Essentials <span className="text-orange-600">Delivered!</span>
+              </h2>
+              <p className="mt-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 sm:text-xs">
+                Shop fresh essentials from partnered local markets and stores.
+              </p>
+              <div className="mt-2 h-1 w-16 rounded-full bg-orange-600" />
+            </div>
+          </section>
+        )}
 
         {/* Search + Filter */}
         <div className="mt-3 flex items-center gap-2">
           <label className="relative flex-1">
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-orange-600" />
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
             <input
+              ref={searchInputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search for products..."
+              placeholder={selectedMarket ? `Search in ${selectedMarket.name}...` : "Search for products..."}
               className="h-9 w-full rounded-full border border-zinc-200 bg-white pl-9 pr-3 text-xs outline-none placeholder:text-zinc-400 focus:border-orange-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
             />
           </label>
@@ -849,7 +1018,8 @@ export default function GoShopPage() {
           </div>
         )}
 
-        {/* Shop Categories — 1-for-1 match with Home Explore Categories + default skeleton & 5-min cache */}
+        {/* Shop Categories — shown in combined catalogue view; market storefront uses sticky text tabs */}
+        {!selectedMarket && (
         <section className="mt-4">
           {categoriesLoading || (categoriesError && categories.length === 0) ? (
             <div className="mt-1 sm:mt-2">
@@ -966,7 +1136,132 @@ export default function GoShopPage() {
             </div>
           )}
         </section>
+        )}
 
+        {/* Chowdeck-style Simple Category-Grouped 3-Across Item Rows when inside a Market Storefront */}
+        {selectedMarket ? (
+          <div className="mt-5 space-y-6">
+            {loading ? (
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div key={n} className="rounded-2xl border border-zinc-100 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="aspect-square w-full animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
+                    <div className="mt-2 h-3.5 w-16 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+                    <div className="mt-1 h-3 w-full animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
+                  </div>
+                ))}
+              </div>
+            ) : groupedMarketCategories.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-zinc-800 dark:bg-zinc-900">
+                <p className="text-sm font-extrabold text-zinc-900 dark:text-white">No items matched your search in {selectedMarket.name}.</p>
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Try clearing the search or checking another category.</p>
+              </div>
+            ) : (
+              groupedMarketCategories.map((group) => (
+                <section key={group.id} className="space-y-2.5">
+                  <div className="flex items-center justify-between px-0.5">
+                    <h3 className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                      {group.name}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryId((prev) => (prev === group.id ? "" : group.id))}
+                      className="grid h-7 w-7 place-items-center rounded-full bg-zinc-100 text-zinc-700 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
+                      aria-label={`Filter ${group.name}`}
+                    >
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
+                    {group.items.map((product) => {
+                      const variants = getProductVariants(product);
+                      const hasVariants = variants.length > 0;
+                      const price = lowestPriceKobo(product);
+                      const avail = availabilityInfo(product);
+                      const inCart = !hasVariants ? cart.find((c) => c.productId === product.id && !c.variantId) : null;
+                      const variantCartCount = hasVariants
+                        ? cart.filter((c) => c.productId === product.id).reduce((sum, c) => sum + Number(c.quantity || 1), 0)
+                        : 0;
+                      const totalQtyInCart = hasVariants ? variantCartCount : Number(inCart?.quantity || 0);
+                      const unavailable = avail.status === "unavailable";
+
+                      const handleQuickAdd = (e) => {
+                        e.stopPropagation();
+                        if (selectedMarket.isOpen === false) {
+                          setClosedSheetOpen(true);
+                          return;
+                        }
+                        if (unavailable) return;
+                        if (hasVariants) {
+                          openProductModal(product);
+                        } else {
+                          addCatalogueItem(product);
+                          toast.success(`Added ${product.name}`);
+                        }
+                      };
+
+                      return (
+                        <article
+                          key={product.id}
+                          onClick={() => {
+                            if (selectedMarket.isOpen === false) {
+                              setClosedSheetOpen(true);
+                              return;
+                            }
+                            openProductModal(product);
+                          }}
+                          className="group cursor-pointer rounded-2xl border border-zinc-200/75 bg-white p-2 shadow-xs transition hover:border-zinc-300 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                          <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-zinc-50 dark:bg-zinc-800/80">
+                            {product.image ? (
+                              <img
+                                src={product.image}
+                                alt={product.name}
+                                className="h-full w-full object-contain p-1.5 transition-transform duration-300 group-hover:scale-105"
+                              />
+                            ) : (
+                              <div className="grid h-full w-full place-items-center text-2xl">🛍️</div>
+                            )}
+
+                            {/* Floating circular + quick-add button (Chowdeck-style) */}
+                            <button
+                              type="button"
+                              disabled={unavailable}
+                              onClick={handleQuickAdd}
+                              aria-label={`Add ${product.name}`}
+                              className={`absolute bottom-1.5 right-1.5 grid h-8 w-8 place-items-center rounded-full shadow-md transition active:scale-90 disabled:opacity-40 ${
+                                totalQtyInCart > 0
+                                  ? "bg-[#FF6B00] text-white"
+                                  : "border border-zinc-200/80 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+                              }`}
+                            >
+                              {totalQtyInCart > 0 ? (
+                                <span className="text-xs font-extrabold">{totalQtyInCart}</span>
+                              ) : (
+                                <Plus size={16} strokeWidth={2.5} />
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="mt-2 px-0.5">
+                            <p className="text-xs font-extrabold text-zinc-900 dark:text-white tabular-nums sm:text-sm">
+                              {price > 0 ? naira(price) : "Confirm"}
+                            </p>
+                            <h4 className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-snug text-zinc-600 dark:text-zinc-300 sm:text-xs">
+                              {product.name}
+                            </h4>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
+        ) : (
+        <>
         {/* Popular Products Header */}
         <div className="mt-5 mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -1143,43 +1438,11 @@ export default function GoShopPage() {
             })}
           </div>
         )}
-
-        {/* Request Anything Bottom Banner */}
-        <section className="mt-6 flex flex-col items-start justify-between gap-3 rounded-2xl border border-orange-200/80 bg-gradient-to-r from-orange-50/80 via-white to-white p-4 shadow-xs dark:border-orange-500/20 dark:from-orange-950/25 dark:via-zinc-900 dark:to-zinc-900 sm:flex-row sm:items-center sm:p-5">
-          <div className="flex items-center gap-3.5">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400">
-              <ShoppingBag size={20} />
-            </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-zinc-900 dark:text-white">Can&apos;t find what you need?</h3>
-              <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                Request any item and our personal shoppers will add it to the same order.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setRequestOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-orange-600/20 transition hover:bg-orange-700"
-          >
-            Request Anything <ArrowRight size={14} />
-          </button>
-        </section>
+        </>
+        )}
       </div>
 
-      {/* Floating Request Anything Button (always reachable without scrolling 20-30+ products) */}
-      {!requestOpen && !cartOpen && !selectedProduct && (
-        <button
-          type="button"
-          onClick={() => setRequestOpen(true)}
-          className={`fixed right-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-zinc-700/60 bg-zinc-900 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-zinc-900/20 transition hover:bg-orange-600 active:scale-95 ${cartCount > 0 ? "bottom-36 md:bottom-22" : "bottom-20 md:bottom-6"
-            }`}
-          aria-label="Request Anything on MelaChow Go"
-        >
-          <ShoppingBag size={14} className="text-orange-400" />
-          <span>MelaChow Request</span>
-        </button>
-      )}
+      {/* Custom item request UI intentionally unpublished until Ops confirms readiness */}
 
       {/* Floating Cart Bar safely above BottomNav */}
       {cartCount > 0 && !cartOpen && (
@@ -1894,6 +2157,13 @@ export default function GoShopPage() {
           })()}
         </div>
       )}
+      {/* Slide-Up Store Closed Bottom Sheet */}
+      <StoreClosedBottomSheet
+        market={selectedMarket}
+        isOpen={Boolean(selectedMarket && closedSheetOpen)}
+        onClose={() => setClosedSheetOpen(false)}
+        onBrowseOpenStores={leaveMarketToDirectory}
+      />
     </main>
   );
 }

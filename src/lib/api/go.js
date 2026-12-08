@@ -25,6 +25,7 @@ export const goApi = {
   myWallet: () => unwrap(rootClient.get("/wallet/balance")).catch(() => null),
   verifyUnifiedPayment: (reference) => unwrap(client.post(`/payments/${encodeURIComponent(reference)}/verify`)),
   categories: () => unwrap(client.get("/shop/categories")),
+  markets: (params = {}) => unwrap(client.get("/shop/markets", { params })),
   products: (params = {}) => unwrap(client.get("/shop/products", { params })),
   quoteShopOrder: (payload) => unwrap(client.post("/shop/quote", payload)),
   createShopOrder: (payload) => unwrap(client.post("/shop/orders", payload)),
