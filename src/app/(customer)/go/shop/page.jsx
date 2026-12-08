@@ -139,6 +139,7 @@ export default function GoShopPage() {
   const [savingAddress, setSavingAddress] = useState(false);
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [brandFilter, setBrandFilter] = useState("");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState("recommended");
   const [priceBand, setPriceBand] = useState("any");
@@ -308,18 +309,24 @@ export default function GoShopPage() {
   };
 
   const activeFilterCount =
-    (inStockOnly ? 1 : 0) + (sortBy !== "recommended" ? 1 : 0) + (priceBand !== "any" ? 1 : 0);
+    (inStockOnly ? 1 : 0) +
+    (sortBy !== "recommended" ? 1 : 0) +
+    (priceBand !== "any" ? 1 : 0) +
+    (brandFilter ? 1 : 0);
 
   const resetFilters = () => {
     setInStockOnly(false);
     setSortBy("recommended");
     setPriceBand("any");
+    setBrandFilter("");
   };
 
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const bNorm = brandFilter.trim().toLowerCase();
     const list = products.filter((p) => {
       if (categoryId && p.categoryId !== categoryId) return false;
+      if (bNorm && String(p.brand || "").trim().toLowerCase() !== bNorm) return false;
       if (q && !`${p.name} ${p.brand || ""} ${p.description || ""}`.toLowerCase().includes(q)) return false;
       const avail = availabilityInfo(p).status;
       if (inStockOnly && avail === "unavailable") return false;
@@ -341,7 +348,7 @@ export default function GoShopPage() {
       return [...list].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
     }
     return list;
-  }, [products, categoryId, query, inStockOnly, priceBand, sortBy]);
+  }, [products, categoryId, brandFilter, query, inStockOnly, priceBand, sortBy]);
 
   const visibleProducts = showAllProducts ? filteredProducts : filteredProducts.slice(0, 12);
   const cartCount = useMemo(() => cart.reduce((sum, item) => sum + Number(item.quantity || 1), 0), [cart]);
@@ -612,6 +619,7 @@ export default function GoShopPage() {
   const selectMarket = (market) => {
     setSelectedMarketId(market.id);
     setCategoryId("");
+    setBrandFilter("");
     setQuery("");
     if (market.isOpen === false) setClosedSheetOpen(true);
     if (typeof window !== "undefined") {
@@ -626,6 +634,7 @@ export default function GoShopPage() {
     setSelectedMarketId("");
     setClosedSheetOpen(false);
     setCategoryId("");
+    setBrandFilter("");
     setQuery("");
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -651,21 +660,58 @@ export default function GoShopPage() {
     );
   }, [products, selectedMarket]);
 
-  // Group filtered products by category for the clean Chowdeck-style 3-across storefront rows
+  // Unique non-empty brands available in the currently selected store/market
+  const marketBrandsList = useMemo(() => {
+    if (!selectedMarket) return [];
+    const seen = new Map();
+    for (const p of marketScopedProducts) {
+      if (categoryId && p.categoryId !== categoryId) continue;
+      const raw = String(p.brand || "").trim();
+      if (!raw) continue;
+      const key = raw.toLowerCase();
+      if (!seen.has(key)) seen.set(key, raw);
+    }
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+  }, [selectedMarket, marketScopedProducts, categoryId]);
+
+  // Group filtered products by category for the 3-across storefront grid
   const groupedMarketCategories = useMemo(() => {
     if (!selectedMarket) return [];
     const map = new Map();
     const q = query.trim().toLowerCase();
+    const bNorm = brandFilter.trim().toLowerCase();
     for (const p of marketScopedProducts) {
       if (categoryId && p.categoryId !== categoryId) continue;
+      if (bNorm && String(p.brand || "").trim().toLowerCase() !== bNorm) continue;
       if (q && !`${p.name} ${p.brand || ""} ${p.unit || ""}`.toLowerCase().includes(q)) continue;
+      const avail = availabilityInfo(p).status;
+      if (inStockOnly && avail === "unavailable") continue;
+      if (priceBand !== "any") {
+        const priceNaira = Number(lowestPriceKobo(p) || 0) / 100;
+        if (priceBand === "under_1000" && priceNaira >= 1000) continue;
+        if (priceBand === "1000_5000" && (priceNaira < 1000 || priceNaira > 5000)) continue;
+        if (priceBand === "over_5000" && priceNaira <= 5000) continue;
+      }
       const cid = p.categoryId || "other";
       const cname = p.category?.name || "Featured Items";
       if (!map.has(cid)) map.set(cid, { id: cid, name: cname, items: [] });
       map.get(cid).items.push(p);
     }
-    return Array.from(map.values());
-  }, [selectedMarket, marketScopedProducts, categoryId, query]);
+    const groups = Array.from(map.values());
+    if (sortBy === "price_asc") {
+      groups.forEach((g) => g.items.sort((a, b) => Number(lowestPriceKobo(a) || 0) - Number(lowestPriceKobo(b) || 0)));
+    } else if (sortBy === "price_desc") {
+      groups.forEach((g) => g.items.sort((a, b) => Number(lowestPriceKobo(b) || 0) - Number(lowestPriceKobo(a) || 0)));
+    } else if (sortBy === "name_asc") {
+      groups.forEach((g) => g.items.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""))));
+    }
+    return groups;
+  }, [selectedMarket, marketScopedProducts, categoryId, brandFilter, query, inStockOnly, priceBand, sortBy]);
+
+  const marketFilteredCount = useMemo(
+    () => groupedMarketCategories.reduce((sum, g) => sum + g.items.length, 0),
+    [groupedMarketCategories]
+  );
 
   const marketCategoriesList = useMemo(() => {
     if (!selectedMarket) return [];
@@ -885,9 +931,53 @@ export default function GoShopPage() {
           </button>
         </div>
 
+        {/* Quick Brand Filter Strip (only shown when store has branded items) */}
+        {selectedMarket && marketBrandsList.length > 0 && (
+          <div className="no-scrollbar -mx-3 mt-2.5 flex items-center gap-1.5 overflow-x-auto px-3 pb-0.5">
+            <button
+              type="button"
+              onClick={() => setBrandFilter("")}
+              className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                !brandFilter
+                  ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                  : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+              }`}
+            >
+              All Brands
+            </button>
+            {marketBrandsList.map((brand) => {
+              const active = brandFilter.toLowerCase() === brand.toLowerCase();
+              return (
+                <button
+                  key={brand}
+                  type="button"
+                  onClick={() => setBrandFilter(active ? "" : brand)}
+                  className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                    active
+                      ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                      : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  }`}
+                >
+                  {brand}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Active Filter Chips (only shown when user has applied filters/sorting) */}
         {activeFilterCount > 0 && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {brandFilter && (
+              <button
+                type="button"
+                onClick={() => setBrandFilter("")}
+                className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700 dark:border-orange-900/60 dark:bg-orange-950/40 dark:text-orange-300"
+              >
+                <span>Brand: {brandFilter}</span>
+                <X size={11} />
+              </button>
+            )}
             {sortBy !== "recommended" && (
               <button
                 type="button"
@@ -1000,6 +1090,45 @@ export default function GoShopPage() {
                   </div>
                 </div>
 
+                {/* Brand Filter inside Sheet */}
+                {marketBrandsList.length > 0 && (
+                  <div>
+                    <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      Brand
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBrandFilter("")}
+                        className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                          !brandFilter
+                            ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                            : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200"
+                        }`}
+                      >
+                        All Brands
+                      </button>
+                      {marketBrandsList.map((brand) => {
+                        const active = brandFilter.toLowerCase() === brand.toLowerCase();
+                        return (
+                          <button
+                            key={brand}
+                            type="button"
+                            onClick={() => setBrandFilter(active ? "" : brand)}
+                            className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                              active
+                                ? "border-orange-600 bg-orange-600 text-white"
+                                : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-orange-300 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200"
+                            }`}
+                          >
+                            {brand}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Price Range */}
                 <div>
                   <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -1072,7 +1201,8 @@ export default function GoShopPage() {
                   onClick={() => setShowFilters(false)}
                   className="h-11 flex-1 rounded-full bg-orange-600 text-xs font-extrabold text-white shadow-md shadow-orange-600/20 transition hover:bg-orange-700"
                 >
-                  Show {filteredProducts.length} {filteredProducts.length === 1 ? "Product" : "Products"}
+                  Show {selectedMarket ? marketFilteredCount : filteredProducts.length}{" "}
+                  {(selectedMarket ? marketFilteredCount : filteredProducts.length) === 1 ? "Product" : "Products"}
                 </button>
               </div>
             </div>
@@ -1827,7 +1957,7 @@ export default function GoShopPage() {
                 return (
                   <div className="mt-2 space-y-4 pb-4">
                     {/* Delivery & Fulfilment Summary Card */}
-                    <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-2.5 min-w-0">
                           <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400">
@@ -1859,7 +1989,7 @@ export default function GoShopPage() {
                     </div>
 
                     {/* Items Summary Card */}
-                    <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                       <div className="flex items-center justify-between">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                           Order Items ({cartCount})
@@ -1896,7 +2026,7 @@ export default function GoShopPage() {
                     </div>
 
                     {/* Receipt-Style Fee Breakdown */}
-                    <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                         Payment Summary
                       </p>
@@ -2003,7 +2133,7 @@ export default function GoShopPage() {
                   type="button"
                   disabled={submitting}
                   onClick={prepareCheckout}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white shadow-lg shadow-orange-600/20 transition hover:bg-orange-700 disabled:opacity-50"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white transition hover:bg-orange-700 disabled:opacity-50"
                 >
                   {submitting ? <Loader2 size={18} className="animate-spin" /> : null}
                   <span>
@@ -2029,7 +2159,7 @@ export default function GoShopPage() {
                     type="button"
                     disabled={submitting || (paymentMethod === "wallet" && walletInsufficient)}
                     onClick={payOrder}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white shadow-lg shadow-orange-600/20 transition hover:bg-orange-700 disabled:opacity-50"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white transition hover:bg-orange-700 disabled:opacity-50"
                   >
                     {submitting ? <Loader2 size={18} className="animate-spin" /> : null}
                     <span>{submitting ? "Processing Payment..." : `Pay ${naira(review.totalKobo)}`}</span>
