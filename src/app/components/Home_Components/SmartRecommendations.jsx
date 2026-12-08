@@ -65,7 +65,7 @@ const RecommendationCard = ({ food, customerAddress, nearbyVendor, discoverySour
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                 />
                 
-                <span className={`absolute left-2 top-2 rounded-full px-2 py-1 text-[9px] font-bold text-white shadow-sm ${
+                <span className={`absolute left-2 top-2 rounded-full px-2 py-1 text-[9px] font-bold text-white ${
                     isOpen ? "bg-emerald-600" : "bg-zinc-700"
                 }`}>
                     {isOpen ? "Open now" : "Closed"}

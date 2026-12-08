@@ -33,7 +33,7 @@ export default function RecommendedList() {
             key={item.id}
             whileTap={{ scale: 0.97 }}
             transition={{ delay: index * 0.05 }}
-            className="bg-white rounded-2xl shadow-sm min-w-[180px] overflow-hidden"
+            className="bg-white rounded-2xl border border-zinc-200/80 min-w-[180px] overflow-hidden"
           >
             <div className="relative">
               <img

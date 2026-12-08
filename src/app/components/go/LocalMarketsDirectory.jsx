@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowLeft, BadgeCheck, Bike, Clock, MapPin, Search, ShoppingBag, Store } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, BadgeCheck, Bike, Clock, MapPin, Package, Search, ShoppingBag, Store } from "lucide-react";
 
 const naira = (kobo) => `₦${Math.round(Number(kobo || 0) / 100).toLocaleString("en-NG")}`;
 
@@ -68,6 +69,13 @@ export default function LocalMarketsDirectory({
                 <span className="truncate">{selectedAddressLabel}</span>
               </span>
             )}
+            <Link
+              href="/go/orders"
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-800 transition hover:border-orange-400 hover:text-orange-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            >
+              <Package size={13} />
+              <span>Orders</span>
+            </Link>
             {cartCount > 0 && (
               <button
                 type="button"
@@ -142,15 +150,15 @@ export default function LocalMarketsDirectory({
             </p>
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-3.5">
             {filtered.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => onSelectMarket(m)}
-                className="group block w-full overflow-hidden rounded-2xl border border-zinc-200/70 bg-white text-left shadow-xs transition hover:border-zinc-300 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"
+                className="group block w-full overflow-hidden rounded-2xl border border-zinc-200/70 bg-white text-left transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900"
               >
-                <div className="relative h-44 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 sm:h-52">
+                <div className="relative h-32 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 sm:h-40">
                   <img
                     src={m.coverImage || "/go/shop-card.jpg"}
                     alt={m.name}
@@ -161,24 +169,24 @@ export default function LocalMarketsDirectory({
                   {!m.isOpen && (
                     <div className="absolute inset-0 bg-black/20" />
                   )}
-                  <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-zinc-800 shadow-xs backdrop-blur dark:bg-zinc-900/90 dark:text-zinc-200">
+                  <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-bold text-zinc-800 shadow-xs backdrop-blur dark:bg-zinc-900/90 dark:text-zinc-200">
                     {VERTICAL_LABELS[m.storeCategory] || "Local Market"}
                   </span>
                 </div>
 
-                <div className="p-3.5">
+                <div className="px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="truncate text-base font-extrabold text-zinc-900 dark:text-white">
+                    <h3 className="truncate text-sm font-extrabold text-zinc-900 dark:text-white sm:text-base">
                       {m.name}
                     </h3>
                     <span className="inline-flex shrink-0 items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                      <BadgeCheck size={18} />
+                      <BadgeCheck size={16} />
                     </span>
                   </div>
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
                     <span className="inline-flex items-center gap-1 font-medium">
-                      <Bike size={13} className="text-zinc-500" />
+                      <Bike size={12} className="text-zinc-500" />
                       From {naira(m.deliveryFeeFromKobo)}
                     </span>
                     <span className="text-zinc-300 dark:text-zinc-700">|</span>
@@ -187,7 +195,7 @@ export default function LocalMarketsDirectory({
                     </span>
                     <span className="text-zinc-300 dark:text-zinc-700">|</span>
                     <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                      <Clock size={12} /> {m.prepTimeLabel || "25 - 35 min"}
+                      <Clock size={11} /> {m.prepTimeLabel || "25 - 35 min"}
                     </span>
                   </div>
                 </div>

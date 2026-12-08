@@ -107,7 +107,7 @@ const VendorCard = ({ vendor, customerAddress, fullWidth = false, discoverySourc
           </div>
         )}
 
-        <span className={`absolute left-2.5 top-2.5 rounded-full px-2 py-1 text-[9px] font-bold text-white shadow-sm ${
+        <span className={`absolute left-2.5 top-2.5 rounded-full px-2 py-1 text-[9px] font-bold text-white ${
           isOpen ? "bg-emerald-600" : "bg-zinc-700"
         }`}>
           {isOpen ? "Open now" : "Closed"}
@@ -115,11 +115,11 @@ const VendorCard = ({ vendor, customerAddress, fullWidth = false, discoverySourc
 
         {/* Floating Promo Badge - Conditionally shown if delivery is free */}
         {vendor.hasActiveDeliveryPromo ? (
-          <div className="absolute bottom-3 right-3 shadow-sm flex items-center">
+          <div className="absolute bottom-3 right-3 flex items-center">
             <FreeDeliveryBadge type="vendor" />
           </div>
         ) : (!vendor.deliveryFee || vendor.deliveryFee === 0) ? (
-          <div className="absolute bottom-3 right-3 bg-[#FFF9E5] border border-black/10 px-3 py-1.5 rounded-[12px] shadow-sm flex items-center gap-2">
+          <div className="absolute bottom-3 right-3 bg-[#FFF9E5] border border-black/10 px-3 py-1.5 rounded-[12px] flex items-center gap-2">
             <Gift size={14} className="text-orange-500" />
             <span className="text-[10px] font-semibold text-zinc-800 tracking-tight">
               Free delivery on all orders
@@ -465,7 +465,7 @@ export default function VendorList({ user, onOpenGuestLocation }) {
     return (
       <div className="px-0 mb-6">
         <div className="flex items-center gap-2 px-4 mb-4">
-          <div className="bg-orange-100 dark:bg-orange-500/20 p-1.5 rounde ">
+          <div className="bg-zinc-100 dark:bg-zinc-800 p-1.5 rounded-lg">
             <Sparkles className="text-orange-600 fill-orange-600" size={18} />
           </div>
           <h2 className="text-lg font-semibold text-zinc-900 dark:text-white tracking-tight">

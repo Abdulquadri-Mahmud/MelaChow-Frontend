@@ -44,7 +44,7 @@ const TrendingCard = ({ item }) => {
     return (
         <div
             onClick={() => openFoodModal(item._id, { food: item })}
-            className={`group shrink-0 bg-white dark:bg-zinc-900 rounded-[20px] overflow-hidden cursor-pointer snap-start transition-all duration-300 border border-zinc-100 dark:border-zinc-800 hover:shadow-xl`}
+            className={`group shrink-0 bg-white dark:bg-zinc-900 rounded-[20px] overflow-hidden cursor-pointer snap-start transition-all duration-300 border border-zinc-200/80 dark:border-zinc-800`}
             style={{ width: "75vw", maxWidth: "280px" }}
         >
             {/* Image Container */}
@@ -56,14 +56,14 @@ const TrendingCard = ({ item }) => {
                 />
                 
                 {/* Hot Badge */}
-                <div className="absolute top-2 left-2 bg-orange-600 text-white px-2 py-1 rounded-lg shadow-lg z-10">
+                <div className="absolute top-2 left-2 bg-orange-600 text-white px-2 py-1 rounded-lg z-10">
                     <span className="text-[8px] font-black uppercase tracking-widest flex items-center gap-1 italic">
                         <Flame size={10} fill="currentColor" className="animate-pulse" /> Trending
                     </span>
                 </div>
 
                 {/* Price Badge - Moved to top-right to avoid collision */}
-                <div className="absolute top-2 right-2 bg-white/95 dark:bg-zinc-900/95 px-2 py-1 rounded-xl shadow-lg border border-white/20 backdrop-blur-sm z-10">
+                <div className="absolute top-2 right-2 bg-white/95 dark:bg-zinc-900/95 px-2 py-1 rounded-xl border border-white/20 backdrop-blur-sm z-10">
                     <span className="text-[11px] font-black text-zinc-900 dark:text-white italic">
                         ₦{item.price?.toLocaleString()}
                     </span>
@@ -71,7 +71,7 @@ const TrendingCard = ({ item }) => {
 
                 {/* Floating Promo Badge - Conditionally shown if delivery is free */}
                 {isFreeDelivery && (
-                  <div className="absolute bottom-3 right-3 bg-[#FFF9E5] border border-black/10 px-3 py-1.5 rounded-[12px] shadow-sm flex items-center gap-2">
+                  <div className="absolute bottom-3 right-3 bg-[#FFF9E5] border border-black/10 px-3 py-1.5 rounded-[12px] flex items-center gap-2">
                     <Gift size={14} className="text-orange-500" />
                     <span className="text-[10px] font-bold text-zinc-800 tracking-tight">
                       Free delivery

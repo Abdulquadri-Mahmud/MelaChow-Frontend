@@ -150,6 +150,7 @@ export default function GoShopPage() {
   const [instructions, setInstructions] = useState("");
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedVariantQty, setSelectedVariantQty] = useState({});
+  const [singleItemQty, setSingleItemQty] = useState(1);
   const [productNote, setProductNote] = useState("");
   const [requestOpen, setRequestOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -363,6 +364,9 @@ export default function GoShopPage() {
       setSelectedVariantQty(initial);
     } else {
       setSelectedVariantQty({});
+      const existingSingle = cart.find((c) => c.productId === product.id && !c.variantId);
+      setSingleItemQty(existingSingle ? Math.max(1, Number(existingSingle.quantity || 1)) : 1);
+      if (existingSingle?.instructions) setProductNote(existingSingle.instructions);
     }
   };
 
@@ -423,14 +427,23 @@ export default function GoShopPage() {
     setSelectedProduct(null);
   };
 
-  const addCatalogueItem = (product, itemInstructions = "") => {
+  const addCatalogueItem = (product, itemInstructions = "", qty = 1, { replaceQty = false } = {}) => {
     const avail = availabilityInfo(product);
     if (avail.status === "unavailable") return;
+    const safeQty = Math.max(1, Number(qty || 1));
     const price = lowestPriceKobo(product);
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id && !i.variantId);
       if (existing) {
-        return prev.map((i) => i.productId === product.id && !i.variantId ? { ...i, quantity: i.quantity + 1, instructions: itemInstructions || i.instructions } : i);
+        return prev.map((i) =>
+          i.productId === product.id && !i.variantId
+            ? {
+                ...i,
+                quantity: replaceQty ? safeQty : Number(i.quantity || 1) + safeQty,
+                instructions: itemInstructions || i.instructions,
+              }
+            : i
+        );
       }
       return [...prev, {
         key: product.id,
@@ -440,7 +453,7 @@ export default function GoShopPage() {
         itemName: product.name,
         unit: product.unit,
         image: product.image,
-        quantity: 1,
+        quantity: safeQty,
         unitPriceKobo: price,
         instructions: itemInstructions,
       }];
@@ -1331,7 +1344,7 @@ export default function GoShopPage() {
                         <article
                           key={product.id}
                           onClick={() => openProductModal(product)}
-                          className={`group cursor-pointer rounded-2xl border border-zinc-200/75 bg-white p-2 shadow-xs transition hover:border-zinc-300 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${
+                          className={`group cursor-pointer rounded-2xl border border-zinc-200/75 bg-white p-2 transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 ${
                             isSingleCategorySelected ? "w-full" : "w-[126px] shrink-0 snap-start sm:w-[148px]"
                           }`}
                         >
@@ -1346,24 +1359,52 @@ export default function GoShopPage() {
                               <div className="grid h-full w-full place-items-center text-2xl">🛍️</div>
                             )}
 
-                            {/* Floating circular + quick-add button (Chowdeck-style) */}
-                            <button
-                              type="button"
-                              disabled={unavailable}
-                              onClick={handleQuickAdd}
-                              aria-label={`Add ${product.name}`}
-                              className={`absolute bottom-1.5 right-1.5 grid h-8 w-8 place-items-center rounded-full shadow-md transition active:scale-90 disabled:opacity-40 ${
-                                totalQtyInCart > 0
-                                  ? "bg-[#FF6B00] text-white"
-                                  : "border border-zinc-200/80 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
-                              }`}
-                            >
-                              {totalQtyInCart > 0 ? (
-                                <span className="text-xs font-extrabold">{totalQtyInCart}</span>
-                              ) : (
-                                <Plus size={16} strokeWidth={2.5} />
-                              )}
-                            </button>
+                            {/* Floating circular + quick-add button or compact -/qty/+ stepper for single-unit items */}
+                            {!hasVariants && totalQtyInCart > 0 ? (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="absolute bottom-1.5 right-1.5 inline-flex h-7 items-center gap-1 rounded-full bg-[#FF6B00] px-1 text-white"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartQty(product.id, -1)}
+                                  aria-label={`Decrease ${product.name}`}
+                                  className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/20 active:scale-90"
+                                >
+                                  <Minus size={12} strokeWidth={2.75} />
+                                </button>
+                                <span className="min-w-[14px] text-center text-[11px] font-extrabold tabular-nums">
+                                  {totalQtyInCart}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={unavailable}
+                                  onClick={() => updateCartQty(product.id, 1)}
+                                  aria-label={`Increase ${product.name}`}
+                                  className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/20 active:scale-90 disabled:opacity-40"
+                                >
+                                  <Plus size={12} strokeWidth={2.75} />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={unavailable}
+                                onClick={handleQuickAdd}
+                                aria-label={`Add ${product.name}`}
+                                className={`absolute bottom-1.5 right-1.5 grid h-8 w-8 place-items-center rounded-full transition active:scale-90 disabled:opacity-40 ${
+                                  totalQtyInCart > 0
+                                    ? "bg-[#FF6B00] text-white"
+                                    : "border border-zinc-200/80 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+                                }`}
+                              >
+                                {totalQtyInCart > 0 ? (
+                                  <span className="text-xs font-extrabold">{totalQtyInCart}</span>
+                                ) : (
+                                  <Plus size={16} strokeWidth={2.5} />
+                                )}
+                              </button>
+                            )}
                           </div>
 
                           <div className="mt-2 px-0.5">
@@ -1573,10 +1614,10 @@ export default function GoShopPage() {
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="mx-auto flex w-full max-w-xl items-center justify-between rounded-full bg-orange-600 px-5 py-3.5 text-white shadow-xl shadow-orange-600/20 transition hover:bg-orange-700"
+            className="mx-auto flex w-full max-w-xl items-center justify-between rounded-full bg-zinc-900 px-5 py-3.5 text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
           >
             <span className="flex items-center gap-2 text-sm font-extrabold">
-              <span className="grid h-6 min-w-6 place-items-center rounded-full bg-white/20 px-1.5 text-xs">
+              <span className="grid h-6 min-w-6 place-items-center rounded-full bg-white/15 px-1.5 text-xs dark:bg-zinc-900/15">
                 {cartCount}
               </span>
               View Shopping Cart
@@ -1732,21 +1773,7 @@ export default function GoShopPage() {
                   </div>
                 )}
 
-                {!hasModalVariants && (selectedProduct.branchProducts || []).length > 0 && (
-                  <div className="mt-3 rounded-2xl bg-zinc-50 p-3 text-xs dark:bg-zinc-800">
-                    <p className="font-bold">Branch Availability</p>
-                    <div className="mt-1.5 space-y-1">
-                      {selectedProduct.branchProducts.map((bp) => (
-                        <div key={bp.id} className="flex items-center justify-between">
-                          <span className="text-zinc-600 dark:text-zinc-300">{bp.branch?.name || "Branch"}</span>
-                          <span className="font-bold">
-                            {naira(bp.price)} · {bp.availabilityStatus}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                {!hasModalVariants && (selectedProduct.branchProducts || []).length > 0 && null}
 
                 <label className="mt-4 block text-xs font-bold text-zinc-700 dark:text-zinc-200">
                   Item instructions (optional)
@@ -1774,17 +1801,44 @@ export default function GoShopPage() {
                       : "Select at least 1 size"}
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={availabilityInfo(selectedProduct).status === "unavailable"}
-                    onClick={() => {
-                      addCatalogueItem(selectedProduct, productNote);
-                      setSelectedProduct(null);
-                    }}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white shadow-sm hover:bg-orange-700 disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800"
-                  >
-                    <ShoppingCart size={16} /> Add to Cart
-                  </button>
+                  <div className="flex items-center gap-2.5">
+                    <div className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-2 dark:border-zinc-700 dark:bg-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => setSingleItemQty((q) => Math.max(1, q - 1))}
+                        disabled={singleItemQty <= 1}
+                        aria-label="Decrease quantity"
+                        className="grid h-8 w-8 place-items-center rounded-full bg-white text-zinc-800 transition hover:bg-zinc-100 disabled:opacity-40 dark:bg-zinc-900 dark:text-zinc-100"
+                      >
+                        <Minus size={15} />
+                      </button>
+                      <span className="min-w-[20px] text-center text-sm font-extrabold tabular-nums text-zinc-900 dark:text-white">
+                        {singleItemQty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSingleItemQty((q) => q + 1)}
+                        aria-label="Increase quantity"
+                        className="grid h-8 w-8 place-items-center rounded-full bg-white text-zinc-800 transition hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-100"
+                      >
+                        <Plus size={15} />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={availabilityInfo(selectedProduct).status === "unavailable"}
+                      onClick={() => {
+                        addCatalogueItem(selectedProduct, productNote, singleItemQty, { replaceQty: true });
+                        setSelectedProduct(null);
+                      }}
+                      className="flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-orange-600 px-4 text-sm font-extrabold text-white hover:bg-orange-700 disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800"
+                    >
+                      <ShoppingCart size={16} />
+                      <span>
+                        Add {singleItemQty} · {naira(lowestPriceKobo(selectedProduct) * singleItemQty)}
+                      </span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

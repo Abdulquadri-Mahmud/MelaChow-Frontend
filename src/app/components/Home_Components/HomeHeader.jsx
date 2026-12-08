@@ -52,7 +52,7 @@ export default function HomeHeader({ onGuestLocationClick }) {
       className="sticky top-0 z-50 w-full"
     >
       {/* Premium Glassmorphism Container */}
-      <div className="bg-white dark:bg-zinc-900 border-b border-orange-100/80 dark:border-b-orange-500/20">
+      <div className="bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800">
         <div className="max-w-7xl mx-auto lg:px-6 pr-2 py-2 sm:py-4">
           <div className="flex items-center justify-between">
 

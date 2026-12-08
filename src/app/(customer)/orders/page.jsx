@@ -7,9 +7,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCart } from "@/app/context/CartContext";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import Header2 from "@/app/components/App_Header/Header2";
-import { ShoppingCart, Package, Trash2, ArrowRight, Minus, Plus, ShoppingBag, Utensils, Copy } from "lucide-react";
+import { ShoppingCart, Package, Trash2, ArrowRight, Minus, Plus, ShoppingBag, Utensils, Copy, Truck } from "lucide-react";
 import toast from "react-hot-toast";
 import customerApi from "@/app/lib/customerApi";
+import { goApi } from "@/lib/api/go";
 import { getMenuItemDetail } from "@/app/lib/menuApi";
 import { OrderCardSkeleton } from "@/app/components/skeleton/OrderCardSkeleton";
 import { motion } from "framer-motion";
@@ -30,6 +31,7 @@ function OrdersContent() {
    const [activeTab, setActiveTab] = useState(initialTab);
    const [swiperInstance, setSwiperInstance] = useState(null);
    const [orderFilter, setOrderFilter] = useState("all");
+   const [serviceFilter, setServiceFilter] = useState("all");
 
 
   // Edit State
@@ -72,8 +74,55 @@ function OrdersContent() {
 
   const fetchUserOrders = async () => {
     if (!user) return { orders: [] };
-    const res = await customerApi.get("/orders/my-orders");
-    return res.data;
+    const [foodRes, shopRes, sendRes] = await Promise.allSettled([
+      customerApi.get("/orders/my-orders").then((r) => r.data?.orders || []),
+      goApi.shopOrders().then((r) => r?.orders || []),
+      goApi.sendOrders().then((r) => r?.orders || r?.parcels || []),
+    ]);
+
+    // Only treat the query as failed if ALL three failed
+    if (foodRes.status === "rejected" && shopRes.status === "rejected" && sendRes.status === "rejected") {
+      throw foodRes.reason || shopRes.reason || sendRes.reason;
+    }
+
+    const foodOrders = (foodRes.status === "fulfilled" ? foodRes.value : []).map((o) => ({
+      ...o,
+      _service: "food",
+      _uniqueKey: `food-${o._id || o.id || o.orderId}`,
+      _displayRef: o.orderId || o._id,
+      _href: `/track-orders/${o.orderId}`,
+      _amountNaira: Number(o.total || 0),
+    }));
+
+    const shopOrders = (shopRes.status === "fulfilled" ? shopRes.value : []).map((o) => {
+      const totalKobo = Number(o.totalPaid || 0) || (Number(o.authorisedShoppingBudget || 0) + Number(o.serviceFee || 0) + Number(o.deliveryFee || 0));
+      return {
+        ...o,
+        _service: "shop",
+        _uniqueKey: `shop-${o.id}`,
+        _displayRef: o.orderReference || o.id,
+        _href: `/go/orders/${o.id}?type=shop`,
+        _amountNaira: Math.round(totalKobo / 100),
+      };
+    });
+
+    const sendOrders = (sendRes.status === "fulfilled" ? sendRes.value : []).map((o) => {
+      const totalKobo = Number(o.quotedTotal || 0) || (Number(o.serviceFee || 0) + Number(o.deliveryFee || 0));
+      return {
+        ...o,
+        _service: "send",
+        _uniqueKey: `send-${o.id}`,
+        _displayRef: o.orderReference || o.id,
+        _href: `/go/orders/${o.id}?type=send`,
+        _amountNaira: Math.round(totalKobo / 100),
+      };
+    });
+
+    const merged = [...foodOrders, ...shopOrders, ...sendOrders].sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+
+    return { orders: merged };
   };
 
   const { data, isLoading, isError, refetch, isRefetching } = useQuery({
@@ -91,15 +140,24 @@ function OrdersContent() {
     if (["cancelled", "canceled", "rejected", "failed", "refunded"].includes(status)) return "cancelled";
     return "ongoing";
   };
+  const serviceFilterOptions = [
+    { id: "all", label: "All Services" },
+    { id: "food", label: "Food" },
+    { id: "shop", label: "Go Shop" },
+    { id: "send", label: "Go Send" },
+  ];
   const orderFilterOptions = [
     { id: "all", label: "All" },
     { id: "ongoing", label: "Ongoing" },
     { id: "delivered", label: "Delivered" },
     { id: "cancelled", label: "Cancelled" },
   ];
-  const filteredOrders = orderFilter === "all"
+  const serviceScopedOrders = serviceFilter === "all"
     ? orders
-    : orders.filter((order) => getOrderCategory(order) === orderFilter);
+    : orders.filter((order) => order._service === serviceFilter);
+  const filteredOrders = orderFilter === "all"
+    ? serviceScopedOrders
+    : serviceScopedOrders.filter((order) => getOrderCategory(order) === orderFilter);
 
   const copyOrderId = async (event, orderId) => {
     event.stopPropagation();
@@ -166,7 +224,7 @@ function OrdersContent() {
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-2 pt-3 md:p-4 md:pt-5">
         {/* Custom Tabs */}
-        <div className="flex bg-orange-50/80 dark:bg-zinc-800/70 border border-orange-200/70 dark:border-orange-500/20 p-1 rounded w-full max-w-md mx-auto mt-1 mb-6 sticky top-[76px] z-20 backdrop-blur-md">
+        <div className="flex bg-zinc-100 dark:bg-zinc-800/70 border border-zinc-200/80 dark:border-zinc-700 p-1 rounded w-full max-w-md mx-auto mt-1 mb-6 sticky top-[76px] z-20 backdrop-blur-md">
           <button
             onClick={() => {
               setActiveTab("cart");
@@ -244,7 +302,7 @@ function OrdersContent() {
                          const plateItems = [...group.items].sort((first, second) => String(first.meal_group_label || "Person 1").localeCompare(String(second.meal_group_label || "Person 1")));
 
                          return (
-                         <div key={vendorId} className="bg-white dark:bg-zinc-900 rounded-[8px] p-2.5 sm:p-3 border border-orange-100/90 border-t-2 border-t-orange-500 dark:border-zinc-800 dark:border-t-orange-500/80 shadow-sm overflow-hidden relative">
+                         <div key={vendorId} className="bg-white dark:bg-zinc-900 rounded-[8px] p-2.5 sm:p-3 border border-zinc-200/80 dark:border-zinc-800 overflow-hidden relative">
                            {/* Store Header */}
                            <div className="flex justify-between items-center mb-3 pb-3 border-b border-zinc-50 dark:border-zinc-800">
                              <div className="flex items-center gap-2">
@@ -467,11 +525,35 @@ function OrdersContent() {
                    </div>
                  ) : (
                    <>
+                   <div className="no-scrollbar -mx-2 flex gap-1.5 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Filter by service">
+                     {serviceFilterOptions.map((option) => {
+                       const count = option.id === "all"
+                         ? orders.length
+                         : orders.filter((order) => order._service === option.id).length;
+                       const selected = serviceFilter === option.id;
+                       return (
+                         <button
+                           key={option.id}
+                           type="button"
+                           role="tab"
+                           aria-selected={selected}
+                           onClick={() => setServiceFilter(option.id)}
+                           className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${selected
+                             ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                             : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                           }`}
+                         >
+                           {option.label}
+                           <span className={`text-[10px] tabular-nums ${selected ? "opacity-80" : "text-zinc-400"}`}>{count}</span>
+                         </button>
+                       );
+                     })}
+                   </div>
                    <div className="no-scrollbar -mx-2 flex gap-2 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Filter orders">
                      {orderFilterOptions.map((option) => {
                        const count = option.id === "all"
-                         ? orders.length
-                         : orders.filter((order) => getOrderCategory(order) === option.id).length;
+                         ? serviceScopedOrders.length
+                         : serviceScopedOrders.filter((order) => getOrderCategory(order) === option.id).length;
                        const selected = orderFilter === option.id;
                        return (
                          <button
@@ -493,22 +575,35 @@ function OrdersContent() {
                    </div>
                    {filteredOrders.length === 0 ? (
                      <div className="rounded-xl border border-dashed border-zinc-200 bg-white px-4 py-8 text-center dark:border-zinc-800 dark:bg-zinc-900">
-                       <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">No {orderFilter} orders</p>
-                       <button type="button" onClick={() => setOrderFilter("all")} className="mt-2 text-xs font-semibold text-orange-600">Show all orders</button>
+                       <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">No matching orders</p>
+                       <button type="button" onClick={() => { setOrderFilter("all"); setServiceFilter("all"); }} className="mt-2 text-xs font-semibold text-orange-600">Show all orders</button>
                      </div>
-                   ) : filteredOrders.map((order) => (
+                   ) : filteredOrders.map((order) => {
+                     const isShop = order._service === "shop";
+                     const isSend = order._service === "send";
+                     const status = getOrderStatus(order);
+                     const serviceBadge = isShop
+                       ? { label: "Go Shop", cls: "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25" }
+                       : isSend
+                         ? { label: "Go Send", cls: "bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/25" }
+                         : { label: "Food", cls: "bg-orange-50 text-orange-700 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/25" };
+
+                     return (
                      <div
-                       key={order._id}
-                       onClick={() => router.push(`/track-orders/${order.orderId}`)}
-                       className="group cursor-pointer rounded-xl border border-orange-100/80 bg-white p-2.5 transition-all hover:border-orange-300 hover:shadow-sm hover:shadow-orange-500/10 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-orange-500/40"
+                       key={order._uniqueKey}
+                       onClick={() => router.push(order._href)}
+                       className="group cursor-pointer rounded-xl border border-zinc-200/80 bg-white p-2.5 transition-all hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
                      >
                        <div className="mb-2 flex items-center justify-between gap-2">
                          <div className="min-w-0">
-                           <div className="flex items-center gap-1">
-                             <span className="truncate text-xs font-semibold text-zinc-900 dark:text-white">Order #{order.orderId}</span>
+                           <div className="flex items-center gap-1.5">
+                             <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${serviceBadge.cls}`}>
+                               {serviceBadge.label}
+                             </span>
+                             <span className="truncate text-xs font-semibold text-zinc-900 dark:text-white">#{order._displayRef}</span>
                              <button
                                type="button"
-                               onClick={(event) => copyOrderId(event, order.orderId)}
+                               onClick={(event) => copyOrderId(event, order._displayRef)}
                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-zinc-100 bg-zinc-50 text-zinc-400 transition-all hover:border-orange-200 hover:bg-orange-50 hover:text-orange-600 active:scale-95 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-orange-500/30 dark:hover:bg-orange-500/10 dark:hover:text-orange-300"
                                aria-label="Copy order ID"
                              >
@@ -519,39 +614,64 @@ function OrdersContent() {
                              {new Date(order.createdAt).toLocaleDateString(undefined, {
                                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
                              })}
+                             {isShop && order.branch?.name ? ` · ${order.branch.name}` : ""}
+                             {isSend && order.recipientName ? ` · To ${order.recipientName}` : ""}
                            </p>
                          </div>
                          <div className="flex shrink-0 flex-col items-end gap-1">
                            <div className="flex items-center gap-1.5">
-                             <span className={`rounded-md border px-2 py-0.5 text-[8px] font-semibold uppercase tracking-wide ${getOrderStatus(order) === "pending" ? "bg-amber-50 dark:bg-amber-500/10 text-amber-600 border-amber-100 dark:border-amber-900/30" :
-                               ["processing", "accepted", "preparing", "ready_for_pickup", "out_for_delivery"].includes(getOrderStatus(order)) ? "bg-blue-50 dark:bg-blue-500/10 text-blue-600 border-blue-100 dark:border-blue-900/30" :
-                                 ["delivered", "completed"].includes(getOrderStatus(order)) ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 border-emerald-100 dark:border-emerald-900/30" :
+                             <span className={`rounded-md border px-2 py-0.5 text-[8px] font-semibold uppercase tracking-wide ${status === "pending" || status === "pending_payment" ? "bg-amber-50 dark:bg-amber-500/10 text-amber-600 border-amber-100 dark:border-amber-900/30" :
+                               ["processing", "accepted", "preparing", "ready_for_pickup", "out_for_delivery", "confirmed", "assigned", "shopping", "shopping_complete", "rider_assigned", "picked_up", "in_transit", "awaiting_customer_approval"].includes(status) ? "bg-blue-50 dark:bg-blue-500/10 text-blue-600 border-blue-100 dark:border-blue-900/30" :
+                                 ["delivered", "completed"].includes(status) ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 border-emerald-100 dark:border-emerald-900/30" :
                                    "bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-100 dark:border-zinc-700"
                                }`}>
-                               {getOrderStatus(order).replace(/_/g, " ")}
+                               {status.replace(/_/g, " ")}
                              </span>
                            </div>
                          </div>
                        </div>
 
                        <div className="flex items-center justify-between rounded-lg bg-zinc-50/80 px-2 py-1.5 dark:bg-zinc-800/80">
-                         <div className="flex -space-x-1.5">
-                           {(Array.isArray(order.items) ? order.items : []).slice(0, 4).map((item, i) => (
-                             <img key={i} src={item.image_url || "/placeholder.jpg"} className="h-6 w-6 rounded border-2 border-white object-cover dark:border-zinc-800" alt="" title={item.name} />
-                           ))}
-                           {Array.isArray(order.items) && order.items.length > 4 && (
-                             <div className="flex h-6 w-6 items-center justify-center rounded border-2 border-zinc-50 bg-white text-[8px] font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-700 dark:text-zinc-300">
-                               +{order.items.length - 4}
-                             </div>
-                           )}
-                         </div>
-                         <div className="text-right">
+                         {isSend ? (
+                           <div className="flex min-w-0 items-center gap-2 pr-2">
+                             <span className="grid h-6 w-6 shrink-0 place-items-center rounded bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300">
+                               <Truck size={13} />
+                             </span>
+                             <p className="truncate text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                               {order.parcelDescription || order.destinationAddress?.addressLine || "Parcel delivery"}
+                             </p>
+                           </div>
+                         ) : isShop ? (
+                           <div className="flex min-w-0 items-center gap-2 pr-2">
+                             <span className="grid h-6 w-6 shrink-0 place-items-center rounded bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300">
+                               <ShoppingBag size={13} />
+                             </span>
+                             <p className="truncate text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                               {Array.isArray(order.items) && order.items.length > 0
+                                 ? `${order.items.length} item${order.items.length === 1 ? "" : "s"} · ${order.items.slice(0, 2).map((i) => i.itemName).join(", ")}`
+                                 : "Go Shop order"}
+                             </p>
+                           </div>
+                         ) : (
+                           <div className="flex -space-x-1.5">
+                             {(Array.isArray(order.items) ? order.items : []).slice(0, 4).map((item, i) => (
+                               <img key={i} src={item.image_url || "/placeholder.jpg"} className="h-6 w-6 rounded border-2 border-white object-cover dark:border-zinc-800" alt="" title={item.name} />
+                             ))}
+                             {Array.isArray(order.items) && order.items.length > 4 && (
+                               <div className="flex h-6 w-6 items-center justify-center rounded border-2 border-zinc-50 bg-white text-[8px] font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-700 dark:text-zinc-300">
+                                 +{order.items.length - 4}
+                               </div>
+                             )}
+                           </div>
+                         )}
+                         <div className="shrink-0 text-right">
                            <p className="text-[9px] font-medium text-zinc-400">Amount paid</p>
-                           <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">₦{order.total?.toLocaleString()}</p>
+                           <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">₦{order._amountNaira?.toLocaleString()}</p>
                          </div>
                        </div>
                      </div>
-                   ))}
+                   );
+                   })}
                    </>
                  )}
                </div>

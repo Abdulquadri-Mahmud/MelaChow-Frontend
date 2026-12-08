@@ -170,22 +170,22 @@ const User_Profile = ({ userData, isLoading }) => {
 
       {/* Clean Premium Profile Card (No Heavy Blur Filters to Prevent GPU Tearing) */}
       {/* relative overflow-hidden composite-stable */}
-      <section className="mx-3 bg-gradient-to-br from-white via-orange-50/20 to-orange-50/50 dark:from-zinc-900 dark:via-zinc-900 dark:to-orange-950/20 border border-orange-100/90 border-t-2 border-t-orange-500 dark:border-zinc-800 dark:border-t-orange-500/80 rounded-2xl p-5 shadow-xl shadow-orange-500/5 dark:shadow-none will-change-auto" style={{ backfaceVisibility: "hidden", WebkitFontSmoothing: "antialiased", contain: "layout style paint" }}>
+      <section className="mx-3 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl p-5 will-change-auto" style={{ backfaceVisibility: "hidden", WebkitFontSmoothing: "antialiased", contain: "layout style paint" }}>
         <div className="flex items-center gap-4 sm:gap-5">
           <div className="relative">
-            <div className="relative w-24 h-24 rounded-2xl border-4 border-orange-100 dark:border-zinc-850 overflow-hidden bg-zinc-100 dark:bg-zinc-800 transition-transform duration-500 group-hover:scale-105">
+            <div className="relative w-24 h-24 rounded-2xl border-2 border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-100 dark:bg-zinc-800 transition-transform duration-500 group-hover:scale-105">
               {userData.avatar ? (
                 <img src={userData.avatar} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-orange-50 dark:bg-orange-500/5">
-                  <User className="w-10 h-10 text-orange-400/80 dark:text-orange-500/20" />
+                <div className="w-full h-full flex items-center justify-center bg-zinc-100 dark:bg-zinc-800">
+                  <User className="w-10 h-10 text-zinc-400 dark:text-zinc-500" />
                 </div>
               )}
               <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-all duration-300 flex items-center justify-center">
-                <Settings className="text-white drop-shadow-md" size={16} />
+                <Settings className="text-white" size={16} />
               </div>
             </div>
-            <div className="absolute -bottom-1 -right-1 bg-green-500 text-white p-1 rounded border-2 border-white dark:border-zinc-850 shadow-md">
+            <div className="absolute -bottom-1 -right-1 bg-green-500 text-white p-1 rounded border-2 border-white dark:border-zinc-900">
               <ShieldCheck size={12} strokeWidth={3} />
             </div>
           </div>
@@ -195,7 +195,7 @@ const User_Profile = ({ userData, isLoading }) => {
               {userData.firstname} {userData.lastname}
             </h1>
             <p className="text-xs font-bold text-zinc-500 dark:text-zinc-500 uppercase tracking-widest mt-1.5 flex items-center gap-1.5">
-              <span className="px-2 py-0.5 bg-orange-100/80 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300 rounded-full">Customer</span>
+              <span className="px-2 py-0.5 bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 rounded-full">Customer</span>
               <span>•</span>
               <span className="text-green-500">Verified</span>
             </p>
@@ -204,13 +204,13 @@ const User_Profile = ({ userData, isLoading }) => {
 
         {/* Contact badges grid */}
         <div className="mt-6 pt-5 border-t border-zinc-100 dark:border-zinc-800/80 grid grid-cols-1 gap-2">
-          <div className="flex min-h-12 items-center gap-3 px-4 py-3 bg-orange-50/45 dark:bg-zinc-950/40 rounded border border-orange-100/80 dark:border-orange-500/15">
-            <Mail size={18} className="text-orange-500 shrink-0" />
+          <div className="flex min-h-12 items-center gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-950/40 rounded border border-zinc-200/70 dark:border-zinc-800">
+            <Mail size={18} className="text-zinc-500 shrink-0" />
             <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-400 truncate">{userData.email}</span>
           </div>
           {userData.phone && (
-            <div className="flex min-h-12 items-center gap-3 px-4 py-3 bg-orange-50/45 dark:bg-zinc-950/40 rounded border border-orange-100/80 dark:border-orange-500/15">
-              <Phone size={18} className="text-orange-500 shrink-0" />
+            <div className="flex min-h-12 items-center gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-950/40 rounded border border-zinc-200/70 dark:border-zinc-800">
+              <Phone size={18} className="text-zinc-500 shrink-0" />
               <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-400 truncate">{userData.phone}</span>
             </div>
           )}
@@ -225,26 +225,6 @@ const User_Profile = ({ userData, isLoading }) => {
       {/* Actions & Settings Groups */}
       <div className="mx-3 space-y-7">
         <MobileSettingsGroup title="Account Settings">
-          <MobileActionRow
-            icon={theme === "dark" ? Moon : Sun}
-            title="Dark Mode"
-            subtitle={theme === "dark" ? "Dark theme active" : "Light theme active"}
-            onClick={toggleTheme}
-            rightElement={
-              <div
-                aria-hidden="true"
-                className={`relative mr-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                  theme === "dark" ? "bg-orange-500" : "bg-zinc-200 dark:bg-zinc-700"
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                    theme === "dark" ? "translate-x-6" : "translate-x-1"
-                  }`}
-                />
-              </div>
-            }
-          />
           <MobileActionRow
             icon={User}
             title="Personal Details"
