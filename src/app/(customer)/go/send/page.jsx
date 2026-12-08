@@ -447,7 +447,7 @@ export default function GoSendPage() {
         )}
 
         {step === "form" ? (
-          <form onSubmit={requestQuote} className="space-y-4">
+          <form onSubmit={requestQuote} className="space-y-3">
             {/* Hero Banner with real /go/send-hero.jpg artwork */}
             <section className="relative isolate overflow-hidden rounded-2xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="absolute inset-y-0 right-0 -z-20 w-[52%]">
@@ -466,7 +466,7 @@ export default function GoSendPage() {
             </section>
 
             {/* Pickup Information */}
-            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5">
                   <MapPin size={20} className="mt-0.5 shrink-0 text-orange-600" />
@@ -575,7 +575,7 @@ export default function GoSendPage() {
             </section>
 
             {/* Delivery Information */}
-            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5">
                   <MapPin size={20} className="mt-0.5 shrink-0 text-red-600" />
@@ -684,7 +684,7 @@ export default function GoSendPage() {
             </section>
 
             {/* Parcel Details */}
-            <section className="rounded-[22px] border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-start gap-2.5">
                 <Box size={22} className="mt-0.5 shrink-0 text-zinc-900 dark:text-orange-300" />
                 <div>
