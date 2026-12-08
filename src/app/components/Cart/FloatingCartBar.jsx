@@ -118,10 +118,10 @@ export default function FloatingCartBar() {
         >
           <Link
             href="/orders?activeTab=cart"
-            className="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-orange-600 to-orange-500 px-3.5 py-2.5 text-white shadow-[0_10px_28px_rgba(234,88,12,0.38)] ring-1 ring-white/20 active:scale-[0.98] transition"
+            className="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-white transition active:scale-[0.98] dark:border-zinc-700 dark:bg-zinc-800"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15">
                 <ShoppingBag size={16} className="text-white" />
               </div>
               <div className="min-w-0 leading-tight">
@@ -129,12 +129,12 @@ export default function FloatingCartBar() {
                   <span className="text-xs font-extrabold tracking-tight">
                     View Cart &amp; Checkout
                   </span>
-                  <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[10px] font-black leading-none">
+                  <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
                     {cartItemCount}
                   </span>
                 </div>
                 {storeLabel && (
-                  <p className="mt-0.5 truncate text-[10px] font-medium text-orange-100">
+                  <p className="mt-0.5 truncate text-[10px] font-medium text-zinc-300">
                     {storeLabel}
                   </p>
                 )}
@@ -145,7 +145,7 @@ export default function FloatingCartBar() {
               <span className="text-sm font-black tabular-nums">
                 ₦{subtotal.toLocaleString("en-NG")}
               </span>
-              <ArrowRight size={15} strokeWidth={2.5} className="text-white/90" />
+              <ArrowRight size={15} strokeWidth={2.5} className="text-zinc-300" />
             </div>
           </Link>
         </motion.div>
