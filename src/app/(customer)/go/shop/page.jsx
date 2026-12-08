@@ -441,14 +441,14 @@ export default function GoShopPage() {
         }
       }
       sfId = sfId || "melachow_go";
-      sfName =
-        markets.find((m) => m.id === sfId)?.name ||
-        sfName ||
-        "MelaChow Go";
+      const matchedMarket = markets.find((m) => m.id === sfId) || null;
+      sfName = matchedMarket?.name || sfName || "MelaChow Go";
       if (!map.has(sfId)) {
         map.set(sfId, {
           storefrontId: sfId,
           storefrontName: sfName,
+          isOpen: matchedMarket ? matchedMarket.isOpen !== false : true,
+          nextOpenText: matchedMarket?.nextOpenText || "",
           items: [],
           itemCount: 0,
           subtotalKobo: 0,
@@ -612,6 +612,12 @@ export default function GoShopPage() {
         : cartStorefrontGroups[0] || null;
     if (!targetGroup?.items?.length || !addressId) {
       toast.error("Add at least one item and select a saved delivery address.");
+      return;
+    }
+    if (targetGroup.isOpen === false) {
+      toast.error(
+        `${targetGroup.storefrontName} is currently closed${targetGroup.nextOpenText ? ` (${targetGroup.nextOpenText})` : ""}. You can check out once it opens.`
+      );
       return;
     }
     setCheckingOutStoreId(targetGroup.storefrontId);
@@ -2025,6 +2031,11 @@ export default function GoShopPage() {
                               <h4 className="truncate text-xs font-extrabold text-zinc-900 dark:text-white">
                                 {group.storefrontName}
                               </h4>
+                              {group.isOpen === false && (
+                                <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
+                                  Closed
+                                </span>
+                              )}
                             </div>
                             <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                               {group.itemCount} {group.itemCount === 1 ? "item" : "items"}
@@ -2069,8 +2080,16 @@ export default function GoShopPage() {
                             ))}
                           </div>
 
+                          {group.isOpen === false && (
+                            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                              {group.storefrontName} is currently closed
+                              {group.nextOpenText ? ` · ${group.nextOpenText}` : ""}. Checkout is disabled until it opens.
+                            </p>
+                          )}
+
                           {cartStorefrontGroups.length > 1 && (() => {
                             const isStoreLoading = submitting && checkingOutStoreId === group.storefrontId;
+                            const isClosed = group.isOpen === false;
                             return (
                               <div className="flex items-center justify-between gap-3 border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
                                 <div>
@@ -2081,13 +2100,23 @@ export default function GoShopPage() {
                                 </div>
                                 <button
                                   type="button"
-                                  disabled={isStoreLoading}
+                                  disabled={isStoreLoading || isClosed}
                                   onClick={() => prepareCheckout(group)}
-                                  className="inline-flex h-10 items-center gap-1.5 rounded-full bg-orange-600 px-4 text-xs font-extrabold text-white transition hover:bg-orange-700 disabled:opacity-60"
+                                  className={`inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold transition ${
+                                    isClosed
+                                      ? "bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                                      : "bg-orange-600 text-white hover:bg-orange-700 disabled:opacity-60"
+                                  }`}
                                 >
                                   {isStoreLoading ? <Loader2 size={14} className="animate-spin" /> : null}
-                                  <span>{isStoreLoading ? "Calculating..." : "Checkout Store"}</span>
-                                  {!isStoreLoading && <ArrowRight size={14} />}
+                                  <span>
+                                    {isClosed
+                                      ? "Store Closed"
+                                      : isStoreLoading
+                                        ? "Calculating..."
+                                        : "Checkout Store"}
+                                  </span>
+                                  {!isStoreLoading && !isClosed && <ArrowRight size={14} />}
                                 </button>
                               </div>
                             );
@@ -2345,28 +2374,38 @@ export default function GoShopPage() {
           </div>
 
           {/* Fixed Full-Width Bottom Bar for Single-Storefront Cart & Confirm/Pay */}
-          {!review && cartStorefrontGroups.length === 1 && (
-            <div className="shrink-0 border-t border-zinc-200 bg-white/95 px-4 py-3.5 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-              <div className="mx-auto max-w-lg">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => prepareCheckout(cartStorefrontGroups[0])}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-sm font-extrabold text-white transition hover:bg-orange-700 disabled:opacity-50"
-                >
-                  {submitting ? <Loader2 size={18} className="animate-spin" /> : null}
-                  <span>
-                    {submitting
-                      ? "Calculating Delivery..."
-                      : isGuest
-                        ? "Sign in to Checkout"
-                        : "Continue to Checkout"}
-                  </span>
-                  {!submitting && <ArrowRight size={16} />}
-                </button>
+          {!review && cartStorefrontGroups.length === 1 && (() => {
+            const singleGroup = cartStorefrontGroups[0];
+            const isClosed = singleGroup?.isOpen === false;
+            return (
+              <div className="shrink-0 border-t border-zinc-200 bg-white/95 px-4 py-3.5 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+                <div className="mx-auto max-w-lg">
+                  <button
+                    type="button"
+                    disabled={submitting || isClosed}
+                    onClick={() => prepareCheckout(singleGroup)}
+                    className={`flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-extrabold transition ${
+                      isClosed
+                        ? "bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                        : "bg-orange-600 text-white hover:bg-orange-700 disabled:opacity-50"
+                    }`}
+                  >
+                    {submitting && !isClosed ? <Loader2 size={18} className="animate-spin" /> : null}
+                    <span>
+                      {isClosed
+                        ? `Store Closed${singleGroup.nextOpenText ? ` · ${singleGroup.nextOpenText}` : ""}`
+                        : submitting
+                          ? "Calculating Delivery..."
+                          : isGuest
+                            ? "Sign in to Checkout"
+                            : "Continue to Checkout"}
+                    </span>
+                    {!submitting && !isClosed && <ArrowRight size={16} />}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {review && (() => {
             const totalKoboNum = Number(review.totalKobo || 0);
