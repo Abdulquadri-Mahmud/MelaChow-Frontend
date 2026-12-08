@@ -29,7 +29,7 @@ const services = [
 
 export default function MelaChowGoFeature() {
   return (
-    <section className="overflow-hidden rounded-[16px] border border-zinc-200/80 bg-white p-2 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+    <section className="overflow-hidden rounded-[16px] border border-zinc-200/80 bg-orange-50 p-2 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
       <header className="mb-2 flex items-center justify-between gap-2 px-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">
