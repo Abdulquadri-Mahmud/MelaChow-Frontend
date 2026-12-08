@@ -73,9 +73,14 @@ export default function VerifyPayment() {
         goResult = { isGo: false };
       }
       if (goResult.isGo) {
-        setGoService(String(goResult.service || "SHOP").toLowerCase());
+        const svc = String(goResult.service || "SHOP").toLowerCase();
+        setGoService(svc);
+        if (svc === "shop" && typeof window !== "undefined") {
+          try { window.localStorage.removeItem("melachow-go-shop-cart-v1"); } catch {}
+        }
         setOrder({ ...goResult.order, orderId: goResult.order?.id, total: Number(goResult.order?.totalPaid || goResult.order?.quotedTotal || 0) / 100, paymentStatus: goResult.order?.paymentStatus });
         setStatus("success");
+        window.__melachowPaymentVerified?.(reference);
         queryClient.invalidateQueries({ queryKey: ["userWallet"] });
         return;
       }
@@ -195,6 +200,7 @@ export default function VerifyPayment() {
       }
 
       setStatus("failed");
+      window.__melachowPaymentVerified?.(reference);
       trackEvent(
         ANALYTICS_EVENTS.CHECKOUT_PAYMENT_FAILED,
         {
@@ -354,10 +360,10 @@ export default function VerifyPayment() {
                 <RefreshCw size={18} /> Retry Verification
               </button>
               <button
-                onClick={() => router.push("/checkout")}
+                onClick={() => router.push(String(reference || "").startsWith("GO_") ? "/go/orders" : "/checkout")}
                 className="w-full py-3 rounded-lg bg-slate-100 dark:bg-zinc-800 dark:text-zinc-300 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition-colors"
               >
-                Return to Checkout
+                {String(reference || "").startsWith("GO_") ? "View Go Orders" : "Return to Checkout"}
               </button>
             </div>
           </motion.div>
@@ -369,12 +375,84 @@ export default function VerifyPayment() {
   // 3. Success State
   if (status === "success" && order) {
     if (goService) return (
-      <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-4 text-center">
-        <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-8 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-green-500 text-white"><Check size={30} strokeWidth={3}/></div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-zinc-100">MelaChow Go payment confirmed</h1>
-          <p className="mt-2 text-sm text-slate-500">{order.orderReference} · ₦{Number(order.total).toLocaleString()}</p>
-          <button onClick={() => router.replace(`/go/orders/${order.id}?type=${goService}`)} className="mt-6 w-full rounded-xl bg-orange-600 px-4 py-3 font-semibold text-white">View Go order</button>
+      <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex flex-col pb-24 transition-colors duration-300">
+        <Header2 title="Payment Confirmed" subtitle="MelaChow Go" />
+        <div className="flex-1 flex flex-col items-center justify-center px-4 py-6">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className="w-full max-w-md space-y-4"
+          >
+            {/* Celebration Badge */}
+            <div className="text-center">
+              <motion.div
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ type: "spring", stiffness: 320, damping: 20, delay: 0.1 }}
+                className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-emerald-500 text-white"
+              >
+                <Check size={32} strokeWidth={3} />
+              </motion.div>
+              <h1 className="text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                Payment Confirmed
+              </h1>
+              <p className="mt-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                Your MelaChow Go {goService === "send" ? "Send" : "Shop"} request has been received.
+              </p>
+            </div>
+
+            {/* Clean Mobile Receipt Card */}
+            <div className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Order Reference</p>
+                  <p className="mt-0.5 font-mono text-xs font-bold text-zinc-900 dark:text-white">
+                    {order.orderReference}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Paid
+                </span>
+              </div>
+
+              <div className="space-y-2.5 px-4 py-3.5 text-xs">
+                <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                  <span>Service</span>
+                  <span className="font-bold text-zinc-900 dark:text-white">
+                    MelaChow Go {goService === "send" ? "Send" : "Shop"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-zinc-100 pt-2.5 text-sm dark:border-zinc-800">
+                  <span className="font-bold text-zinc-700 dark:text-zinc-300">Amount Paid</span>
+                  <span className="text-base font-black text-zinc-900 dark:text-white tabular-nums">
+                    ₦{Number(order.total || 0).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Action Buttons */}
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => router.replace(`/go/orders/${order.id}?type=${goService}`)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] px-5 text-sm font-extrabold text-white transition hover:bg-[#e55f00]"
+              >
+                <span>Track My Order</span>
+                <ArrowRight size={17} />
+              </button>
+              <button
+                type="button"
+                onClick={() => router.replace("/home")}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-zinc-200 bg-white px-5 text-xs font-bold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                <Home size={15} />
+                <span>Back to Home</span>
+              </button>
+            </div>
+          </motion.div>
         </div>
       </div>
     );
