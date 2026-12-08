@@ -34,6 +34,7 @@ import { getDeliveryPosition, reverseGeocodeWithOpenStreetMap } from "@/app/lib/
 import LocalMarketsDirectory from "@/app/components/go/LocalMarketsDirectory";
 import MarketStorefrontHeader from "@/app/components/go/MarketStorefrontHeader";
 import StoreClosedBottomSheet from "@/app/components/go/StoreClosedBottomSheet";
+import ProductImageGallery from "@/app/components/go/ProductImageGallery";
 
 const CART_KEY = "melachow-go-shop-cart-v1";
 const GO_CATEGORIES_CACHE_KEY = "melachow_go_shop_categories_v1";
@@ -1533,13 +1534,13 @@ export default function GoShopPage() {
 
               {/* Scrollable Body */}
               <div className="flex-1 overflow-y-auto px-5 py-4">
-                <div className="grid h-40 place-items-center overflow-hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800">
-                  {selectedProduct.image ? (
-                    <img src={selectedProduct.image} alt={selectedProduct.name} className="h-full w-full object-contain p-3" />
-                  ) : (
-                    <span className="text-5xl">🛍️</span>
-                  )}
-                </div>
+                <ProductImageGallery
+                  images={[
+                    ...(Array.isArray(selectedProduct.images) ? selectedProduct.images : []),
+                    ...(selectedProduct.image ? [selectedProduct.image] : []),
+                  ]}
+                  alt={selectedProduct.name}
+                />
 
                 <h3 className="mt-3.5 text-lg font-extrabold text-zinc-900 dark:text-white">{selectedProduct.name}</h3>
                 <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
