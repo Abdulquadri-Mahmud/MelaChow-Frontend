@@ -27,7 +27,7 @@ function OrdersContent() {
   const initialTab = searchParams.get("activeTab") || "cart";
 
   const { cart, increaseQuantity, decreaseQuantity, removeFromCart, updateCartItem, startAnotherPersonPlate, continuePersonPlate, activeMealGroups } = useCart();
-  const { user } = useUserStorage();
+  const { user, isLoading: isUserLoading, hasCheckedSession } = useUserStorage();
    const [activeTab, setActiveTab] = useState(initialTab);
    const [swiperInstance, setSwiperInstance] = useState(null);
    const [orderFilter, setOrderFilter] = useState("all");
@@ -125,12 +125,17 @@ function OrdersContent() {
     return { orders: merged };
   };
 
-  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+  const { data, isLoading, isPending, isFetching, isError, refetch, isRefetching } = useQuery({
     queryKey: ["userOrders", user?._id],
     queryFn: fetchUserOrders,
     enabled: !!user && activeTab === "orders",
     retry: false,
   });
+
+  const isSessionResolving = !user && (isUserLoading || !hasCheckedSession);
+  const isOrdersLoading =
+    isSessionResolving ||
+    (Boolean(user) && (isLoading || isPending || (isFetching && !data)));
 
   const orders = data?.orders || [];
   const getOrderStatus = (order) => String(order?.orderStatus || order?.status || "pending").toLowerCase().replace(/[\s-]+/g, "_");
@@ -255,7 +260,11 @@ function OrdersContent() {
           >
             <Package size={16} />
             Orders
-            {orders.length > 0 && (
+            {activeTab === "orders" && isOrdersLoading ? (
+              <span className="ml-1 inline-flex items-center justify-center rounded-full bg-white/20 px-1.5 py-0.5">
+                <Loader2 size={10} className="animate-spin text-white" />
+              </span>
+            ) : orders.length > 0 && (
               <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[9px] ${activeTab === 'orders' ? 'bg-white/20 text-white' : 'bg-orange-100/80 dark:bg-zinc-700 text-orange-600 dark:text-orange-400'}`}>
                 {orders.length}
               </span>
@@ -478,8 +487,8 @@ function OrdersContent() {
              </SwiperSlide>
 
              <SwiperSlide style={{ height: 'auto', minHeight: '60vh' }}>
-               <div className="space-y-2">
-                 {!user ? (
+               <div className="space-y-2.5">
+                 {!user && !isSessionResolving ? (
                    <div className="text-center py-16 bg-white dark:bg-zinc-900 rounded border border-zinc-100 dark:border-zinc-800">
                      <div className="w-16 h-16 bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center mx-auto mb-4">
                        <Package className="text-zinc-400" size={24} />
@@ -487,8 +496,69 @@ function OrdersContent() {
                      <p className="text-zinc-500 dark:text-zinc-400 font-medium">Please sign in to view your orders.</p>
                      <button onClick={() => router.push("/auth/signin")} className="mt-4 bg-orange-500 text-white px-6 py-2 rounded-full font-semibold">Sign In</button>
                    </div>
-                 ) : isLoading ? (
-                   Array.from({ length: 4 }).map((_, idx) => <OrderCardSkeleton key={idx} />)
+                 ) : isOrdersLoading ? (
+                   <>
+                     {/* Service Tabs with Loading Skeleton Counts */}
+                     <div className="no-scrollbar -mx-2 flex gap-1.5 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Loading service filters">
+                       {serviceFilterOptions.map((option) => {
+                         const selected = serviceFilter === option.id;
+                         return (
+                           <button
+                             key={option.id}
+                             type="button"
+                             disabled
+                             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${selected
+                               ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                               : "border-zinc-200 bg-white text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
+                             }`}
+                           >
+                             {option.label}
+                             <span
+                               className={`inline-block h-3 w-4 animate-pulse rounded-full ${selected
+                                 ? "bg-white/30 dark:bg-zinc-900/25"
+                                 : "bg-zinc-200 dark:bg-zinc-700"
+                               }`}
+                             />
+                           </button>
+                         );
+                       })}
+                     </div>
+
+                     {/* Status Tabs with Loading Skeleton Counts */}
+                     <div className="no-scrollbar -mx-2 flex gap-2 overflow-x-auto px-2 pb-1" role="tablist" aria-label="Loading order status filters">
+                       {orderFilterOptions.map((option) => {
+                         const selected = orderFilter === option.id;
+                         return (
+                           <button
+                             key={option.id}
+                             type="button"
+                             disabled
+                             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${selected
+                               ? "border-orange-500 bg-orange-500 text-white"
+                               : "border-zinc-200 bg-white text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
+                             }`}
+                           >
+                             {option.label}
+                             <span
+                               className={`inline-block h-3 w-4 animate-pulse rounded-full ${selected
+                                 ? "bg-white/30"
+                                 : "bg-zinc-200 dark:bg-zinc-700"
+                               }`}
+                             />
+                           </button>
+                         );
+                       })}
+                     </div>
+
+                     {/* Subtle Loading Label + Card Skeletons */}
+                     <div className="flex items-center gap-2 px-1 py-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                       <Loader2 size={13} className="animate-spin text-orange-500" />
+                       <span>Loading your orders...</span>
+                     </div>
+                     <div className="space-y-2">
+                       {Array.from({ length: 4 }).map((_, idx) => <OrderCardSkeleton key={idx} />)}
+                     </div>
+                   </>
                  ) : isError ? (
                    <motion.div
                      initial={{ opacity: 0, y: 20 }}
