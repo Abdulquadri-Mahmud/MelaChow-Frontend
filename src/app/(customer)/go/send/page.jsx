@@ -279,12 +279,33 @@ export default function GoSendPage() {
 
   const handlePhoto = (file) => {
     if (!file) return;
-    if (file.size > 1_500_000) {
-      setError("Parcel photo must be under 1.5MB.");
+    if (file.size > 10_000_000) {
+      setError("Parcel photo must be under 10MB.");
       return;
     }
+    setError("");
     const reader = new FileReader();
-    reader.onload = () => setForm((f) => ({ ...f, image: String(reader.result || "") }));
+    reader.onload = () => {
+      const rawDataUrl = String(reader.result || "");
+      const img = new window.Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1024;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL("image/jpeg", 0.72);
+          setForm((f) => ({ ...f, image: compressed }));
+        } catch {
+          setForm((f) => ({ ...f, image: rawDataUrl }));
+        }
+      };
+      img.onerror = () => setForm((f) => ({ ...f, image: rawDataUrl }));
+      img.src = rawDataUrl;
+    };
     reader.readAsDataURL(file);
   };
 
@@ -321,6 +342,12 @@ export default function GoSendPage() {
     }
     if (!form.destinationLat || !form.destinationLng) {
       setError("Please select a delivery address suggestion or tap the GPS icon to pin delivery coordinates.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    if (!form.image) {
+      setError("Please upload a photo of your parcel before requesting a delivery quote.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     if (!form.acceptRestrictions) {
@@ -604,13 +631,15 @@ export default function GoSendPage() {
                   placeholder="e.g. Documents, electronics, clothes..."
                   className="flex-1 rounded-2xl border border-zinc-200 bg-white p-3 text-xs outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-800"
                 />
-                <label className="flex h-20 w-24 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border-2 border-dashed border-zinc-200 bg-white text-[11px] font-bold dark:border-zinc-700 dark:bg-zinc-800">
+                <label className={`flex h-20 w-24 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border-2 border-dashed bg-white text-[11px] font-bold dark:bg-zinc-800 ${
+                  form.image ? "border-emerald-400 dark:border-emerald-500/60" : "border-zinc-300 dark:border-zinc-700"
+                }`}>
                   {form.image ? (
                     <img src={form.image} alt="Parcel" className="h-full w-full object-cover" />
                   ) : (
                     <>
                       <Camera size={18} />
-                      <span>Add Photo</span>
+                      <span>Photo *</span>
                     </>
                   )}
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => handlePhoto(e.target.files?.[0])} />
