@@ -11,10 +11,10 @@ const attachUserToken = (config) => {
   return config;
 };
 
-const client = axios.create({ baseURL: "/api/go", withCredentials: true, headers: { "Content-Type": "application/json" } });
+const client = axios.create({ baseURL: "/api/go", withCredentials: true, timeout: 20000, headers: { "Content-Type": "application/json" } });
 client.interceptors.request.use(attachUserToken);
 
-const rootClient = axios.create({ baseURL: "/api", withCredentials: true, headers: { "Content-Type": "application/json" } });
+const rootClient = axios.create({ baseURL: "/api", withCredentials: true, timeout: 20000, headers: { "Content-Type": "application/json" } });
 rootClient.interceptors.request.use(attachUserToken);
 
 const unwrap = async (request) => (await request).data;

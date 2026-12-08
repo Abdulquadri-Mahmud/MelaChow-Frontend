@@ -86,7 +86,9 @@ export default function GoOrderDetailPage() {
   const search = useSearchParams();
   const type = search.get("type") === "send" ? "send" : "shop";
   const [order, setOrder] = useState(null);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [deliveryCode, setDeliveryCode] = useState(null);
+  const [loadingDeliveryCode, setLoadingDeliveryCode] = useState(false);
   const [pickupCode, setPickupCode] = useState(null);
   const [copiedRef, setCopiedRef] = useState(false);
   const [busy, setBusy] = useState("");
@@ -94,14 +96,26 @@ export default function GoOrderDetailPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    if (!orderId) return;
+  const load = useCallback(async (attempt = 0) => {
+    if (!orderId) {
+      setInitialLoading(false);
+      setError("Order reference is missing. Please go back to your Go orders list.");
+      return;
+    }
     try {
       const res = type === "send" ? await goApi.sendOrder(orderId) : await goApi.shopOrder(orderId);
       setOrder(res.order);
       setError("");
+      setInitialLoading(false);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not load this Go order.");
+      const status = err?.response?.status;
+      const isTransient = !status || status >= 500 || err?.code === "ECONNABORTED" || err?.code === "ERR_NETWORK";
+      if (isTransient && attempt < 2) {
+        setTimeout(() => load(attempt + 1), 1500 * (attempt + 1));
+        return;
+      }
+      setError(err.response?.data?.message || "Could not load this Go order. Please check your connection and try again.");
+      setInitialLoading(false);
     }
   }, [orderId, type]);
 
@@ -289,16 +303,22 @@ export default function GoOrderDetailPage() {
   useEffect(() => {
     if (!showDeliveryCodeSection || deliveryCode?.code || !orderId) return;
     let active = true;
+    setLoadingDeliveryCode(true);
     const fn = type === "send" ? goApi.sendDeliveryCode : goApi.shopDeliveryCode;
     fn(orderId)
       .then((res) => {
         if (active && res?.code) setDeliveryCode(res);
       })
-      .catch(() => null);
+      .catch(() => null)
+      .finally(() => {
+        if (active) setLoadingDeliveryCode(false);
+      });
     return () => {
       active = false;
     };
   }, [showDeliveryCodeSection, orderId, type, deliveryCode?.code]);
+
+  const deliveryOtpDigits = deliveryCode?.code ? String(deliveryCode.code).slice(0, 6).split("") : [];
   const showSendPickupSection =
     type === "send" && order && order.paymentStatus === "paid" && order.status === "rider_assigned" && !order.pickupVerifiedAt;
 
@@ -572,13 +592,96 @@ export default function GoOrderDetailPage() {
         )}
 
         {!order ? (
-          <div className="space-y-3">
-            <div className="h-44 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
-            <div className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
-            <div className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
-          </div>
+          initialLoading ? (
+            <div className="space-y-3">
+              <div className="h-44 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
+              <div className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
+              <div className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" />
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+              <AlertTriangle size={28} className="mx-auto text-orange-500" />
+              <h2 className="mt-3 text-sm font-bold text-zinc-900 dark:text-white">Could not load order details</h2>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                {error || "The request took longer than expected. Tap below to retry."}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setInitialLoading(true);
+                  setError("");
+                  load(0);
+                }}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-orange-700"
+              >
+                <RefreshCw size={14} /> Try Again
+              </button>
+            </div>
+          )
         ) : (
           <>
+            {/* Secure Delivery Confirmation Code (OTP) Card — 1-for-1 match with Food TrackOrder.jsx */}
+            {showDeliveryCodeSection && (
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <div className="flex flex-col items-center text-center sm:flex-row sm:justify-between sm:text-left">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400">
+                      <ShieldCheck size={20} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+                        Delivery Confirmation Code
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        Share this PIN with your rider only after receiving your order.
+                      </p>
+                    </div>
+                  </div>
+
+                  {deliveryOtpDigits.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => copyText(deliveryCode.code)}
+                      title="Tap to copy code"
+                      className="mt-3 flex items-center gap-1.5 sm:mt-0"
+                    >
+                      {deliveryOtpDigits.map((digit, i) => (
+                        <span
+                          key={i}
+                          className="flex h-11 w-10 items-center justify-center rounded-xl border border-orange-200 bg-orange-50/70 font-mono text-xl font-bold text-zinc-900 dark:border-orange-500/30 dark:bg-zinc-800 dark:text-white"
+                        >
+                          {digit}
+                        </span>
+                      ))}
+                    </button>
+                  ) : loadingDeliveryCode ? (
+                    <div className="mt-3 flex items-center gap-1.5 sm:mt-0">
+                      {[0, 1, 2, 3, 4, 5].map((i) => (
+                        <span
+                          key={i}
+                          className="h-11 w-10 animate-pulse rounded-xl border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800"
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy === "delivery-code"}
+                      onClick={fetchDeliveryCode}
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-700 sm:mt-0"
+                    >
+                      {busy === "delivery-code" ? <Loader2 size={14} className="animate-spin" /> : null}
+                      Show PIN
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            )}
+
             {/* Awaiting Paystack Confirmation Card (exact match to Food TrackOrder.jsx) */}
             {order.paymentStatus !== "paid" && !isCancelled && (
               <section className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 shadow-xs dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">
@@ -866,56 +969,6 @@ export default function GoOrderDetailPage() {
                   >
                     {busy === "pickup-code" ? <Loader2 size={14} className="animate-spin" /> : null}
                     Show Pickup Code
-                  </button>
-                )}
-              </section>
-            )}
-
-            {/* Delivery Confirmation Code (OTP) Card */}
-            {showDeliveryCodeSection && (
-              <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs dark:border-emerald-500/30 dark:bg-emerald-500/10">
-                <div className="flex items-center gap-2">
-                  <KeyRound size={17} className="text-emerald-600 dark:text-emerald-400" />
-                  <h2 className="text-sm font-extrabold text-zinc-900 dark:text-white">Delivery Confirmation Code</h2>
-                </div>
-                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
-                  Share this 6-digit code with the rider only after you have received your package.
-                </p>
-                {deliveryCode?.code ? (
-                  <div className="mt-3 flex items-center justify-between rounded-xl bg-white p-3.5 shadow-xs dark:bg-zinc-900">
-                    <div>
-                      <p className="text-2xl font-black tracking-[0.28em] text-zinc-900 dark:text-white">{deliveryCode.code}</p>
-                      {deliveryCode.expiresAt && (
-                        <p className="text-[11px] text-zinc-500">Expires {new Date(deliveryCode.expiresAt).toLocaleTimeString()}</p>
-                      )}
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => copyText(deliveryCode.code)}
-                        className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-zinc-800"
-                      >
-                        <Copy size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={fetchDeliveryCode}
-                        disabled={busy === "delivery-code"}
-                        className="rounded-xl border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300"
-                      >
-                        Refresh
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy === "delivery-code"}
-                    onClick={fetchDeliveryCode}
-                    className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
-                  >
-                    {busy === "delivery-code" ? <Loader2 size={14} className="animate-spin" /> : null}
-                    Show Delivery Code
                   </button>
                 )}
               </section>

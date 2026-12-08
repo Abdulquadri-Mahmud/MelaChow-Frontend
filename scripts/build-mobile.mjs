@@ -54,11 +54,26 @@ const customer = path.join(stage, "src/app/(customer)");
 for (const route of detailRoutes) {
   const parent = path.join(customer, route.path.slice(1));
   const page = path.join(parent, "[" + route.parameter + "]", "page.jsx");
+  const parentPage = path.join(parent, "page.jsx");
   const original = await readFile(page, "utf8");
   if (!route.client) await writeFile(path.join(parent, "MobileDetailPage.jsx"), original);
   const componentPath = route.client ? "./[" + route.parameter + "]/" + route.client : "./MobileDetailPage";
-  const content = '"use client";\nimport Component from "' + componentPath + '";\nimport { useParams } from "@/mobile/navigation";\nexport default function Page() { const params = useParams(); return <Component key={params.' + route.parameter + '} />; }\n';
-  await writeFile(path.join(parent, "page.jsx"), content);
+
+  // If the parent route ALSO has an index page (e.g. /go/orders/page.jsx), preserve it
+  // so navigating without ?orderId renders the list instead of an empty detail skeleton.
+  let hasParentIndex = false;
+  try {
+    const parentOriginal = await readFile(parentPage, "utf8");
+    await writeFile(path.join(parent, "MobileIndexPage.jsx"), parentOriginal);
+    hasParentIndex = true;
+  } catch (err) {
+    if (err?.code !== "ENOENT") throw err;
+  }
+
+  const content = hasParentIndex
+    ? '"use client";\nimport DetailComponent from "' + componentPath + '";\nimport IndexComponent from "./MobileIndexPage";\nimport { useParams } from "@/mobile/navigation";\nexport default function Page() { const params = useParams(); const paramVal = params.' + route.parameter + '; return paramVal ? <DetailComponent key={paramVal} /> : <IndexComponent />; }\n'
+    : '"use client";\nimport Component from "' + componentPath + '";\nimport { useParams } from "@/mobile/navigation";\nexport default function Page() { const params = useParams(); return <Component key={params.' + route.parameter + '} />; }\n';
+  await writeFile(parentPage, content);
   await rm(page);
 }
 const sourceFiles = await filesUnder(path.join(stage, "src"));
