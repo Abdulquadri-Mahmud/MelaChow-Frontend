@@ -35,11 +35,13 @@ export default function LocalMarketsDirectory({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return markets.filter((m) => {
-      if (vertical !== "all" && (m.storeCategory || "local_market") !== vertical) return false;
-      if (q && !`${m.name} ${m.address || ""} ${m.branchName || ""}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
+    return markets
+      .filter((m) => {
+        if (vertical !== "all" && (m.storeCategory || "local_market") !== vertical) return false;
+        if (q && !`${m.name} ${m.address || ""} ${m.branchName || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => Number(Boolean(b.isOpen)) - Number(Boolean(a.isOpen)));
   }, [markets, query, vertical]);
 
   return (
