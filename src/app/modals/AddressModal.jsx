@@ -23,6 +23,7 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
   const [addressLine, setAddressLine] = useState("");
   const [coordinates, setCoordinates] = useState(null);
   const [resolvedLocation, setResolvedLocation] = useState(null);
+  const [locationError, setLocationError] = useState("");
   const [locating, setLocating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [switchingId, setSwitchingId] = useState(null);
@@ -38,7 +39,8 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
   }, [user?.addresses]);
 
   const hasUsableAddress = savedAddresses.some(hasCoordinates);
-  const isMandatory = Boolean(required || !hasUsableAddress);
+  const isGuest = !user;
+  const isMandatory = Boolean(required || (user && !hasUsableAddress));
 
   useEffect(() => {
     if (!isOpen || !isMandatory) return;
@@ -65,6 +67,7 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
       setAddressLine("");
       setCoordinates(null);
       setResolvedLocation(null);
+      setLocationError("");
       setSwitchingId(null);
     } else if (savedAddresses.length === 0) {
       setShowAddNew(true);
@@ -107,21 +110,30 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
   const useCurrentLocation = async () => {
     setLocating(true);
     setShowAddNew(true);
+    setAddressLine("");
+    setCoordinates(null);
+    setResolvedLocation(null);
+    setLocationError("");
     try {
       const { coords } = await getDeliveryPosition();
       const pin = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
-      setCoordinates(pin);
+      let location;
       try {
-        const location = await reverseGeocodeWithOpenStreetMap(pin);
-        setResolvedLocation(location);
-        setAddressLine(location.addressLine || "");
-        toast.success("Location found");
+        location = await reverseGeocodeWithOpenStreetMap(pin);
       } catch {
-        setResolvedLocation({ provider: "openstreetmap", locationSource: "device_gps" });
-        toast.success("GPS captured. Confirm your exact street address.");
+        throw new Error("OpenStreetMap could not generate an address for this location. Try again or search for an address.");
       }
+      if (!location?.addressLine?.trim()) {
+        throw new Error("OpenStreetMap could not generate an address for this location. Try again or search for an address.");
+      }
+      setCoordinates(pin);
+      setResolvedLocation(location);
+      setAddressLine(location.addressLine.trim());
+      toast.success("Address generated from your location");
     } catch (error) {
-      toast.error(error.message || "Could not get GPS location", { duration: 6000 });
+      const message = error.message || "Could not get an address from your current location.";
+      setLocationError(message);
+      toast.error(message, { duration: 6000 });
     } finally {
       setLocating(false);
     }
@@ -129,11 +141,25 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
 
   const saveAddress = async () => {
     if (!coordinates) {
-      toast.error("Use your current location or search an address to pin GPS.");
+      toast.error("Use your current location or search and select an address to set a location.");
       return;
     }
     if (!addressLine.trim()) {
       toast.error("Enter your full delivery address.");
+      return;
+    }
+
+    if (isGuest) {
+      useLocationStore.getState().setLocation({
+        lat: Number(coordinates.lat),
+        lng: Number(coordinates.lng),
+        city: resolvedLocation?.city || "",
+        state: resolvedLocation?.state || "",
+        addressLine: addressLine.trim(),
+        source: "guest",
+      });
+      setIsOpen(false);
+      toast.success("Delivery location set");
       return;
     }
 
@@ -241,11 +267,13 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {isMandatory
                       ? "Add your delivery address to discover restaurants and fees near you"
-                      : "Switch your default address or add a new spot"}
+                      : isGuest
+                        ? "Update your location to see nearby restaurants"
+                        : "Switch your default address or add a new spot"}
                   </p>
                 </div>
               </div>
-              {!isMandatory && hasUsableAddress && (
+              {!isMandatory && (hasUsableAddress || isGuest) && (
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
@@ -337,7 +365,7 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
                 }`}
               >
                 {locating ? <Loader2 size={16} className="animate-spin" /> : coordinates ? <CheckCircle2 size={16} /> : <LocateFixed size={16} />}
-                {locating ? "Finding your location..." : coordinates ? "GPS pinned · Tap to refresh" : "Use my current location"}
+                {locating ? "Finding your location..." : coordinates ? "Address generated · Tap to refresh" : "Use my current location"}
               </button>
 
               {/* Add New Address Form */}
@@ -351,19 +379,30 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
                   <div className="space-y-1.5">
                     <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-300">
                       <MapPin size={13} className="text-[#FF6B00]" />
-                      Street Address or Landmark *
+                      Delivery Address *
                     </label>
                     <AddressAutocomplete
                       value={addressLine}
-                      onChange={setAddressLine}
+                      onChange={(value) => {
+                        setAddressLine(value);
+                        setLocationError("");
+                      }}
                       onPlaceSelect={(place) => {
                         if (place?.coordinates) setCoordinates(place.coordinates);
                         setResolvedLocation(place);
                         if (place?.addressLine) setAddressLine(place.addressLine);
                       }}
-                      placeholder="Type street, house number, or area..."
+                      placeholder="Search a street, area, landmark or place..."
                       className="w-full resize-none rounded-xl border border-zinc-200 bg-white p-3 text-xs font-medium text-zinc-900 outline-none focus:border-[#FF6B00] dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
                     />
+                    {locationError && (
+                      <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">
+                        {locationError}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-zinc-400">
+                      Use your current location to auto-fill, or search and select an address.
+                    </p>
                   </div>
                 </div>
               )}
@@ -378,7 +417,11 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FF6B00] text-sm font-extrabold text-white transition hover:bg-[#e55f00] disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800"
                 >
                   {loading ? <Loader2 size={17} className="animate-spin" /> : null}
-                  {loading ? "Saving..." : "Save & Set as Default"}
+                  {loading
+                    ? "Saving..."
+                    : isGuest
+                      ? "Use This Delivery Location"
+                      : "Save & Set as Default"}
                 </button>
               </div>
             )}

@@ -9,7 +9,13 @@ import { motion } from "framer-motion";
 import axios from "axios";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import { TokenManager } from "@/app/lib/auth-token";
-import AuthFrame, { authInputClass, authLabelClass } from "./AuthFrame";
+import AuthFrame, {
+  authDescriptionClass,
+  authHeadingClass,
+  authInputClass,
+  authLabelClass,
+  authPrimaryButtonClass,
+} from "./AuthFrame";
 import { ANALYTICS_EVENTS, identifyCustomer, trackEvent } from "@/app/lib/analytics/posthog";
 
 export default function Signin() {
@@ -121,8 +127,8 @@ export default function Signin() {
   return (
     <AuthFrame subtitle="Premium food experience">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="w-full">
-        <h2 className="mb-1 text-[clamp(22px,3dvh,27px)] font-semibold tracking-tight">Welcome back</h2>
-        <p className="mb-4 text-sm text-slate-500">Sign in to order, pay, and track your rider in real time.</p>
+        <h2 className={authHeadingClass}>Welcome back</h2>
+        <p className={authDescriptionClass}>Sign in to order, pay, and track your rider in real time.</p>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
             <label className={authLabelClass}>Email or phone</label>
@@ -176,7 +182,7 @@ export default function Signin() {
             whileTap={{ scale: 0.99 }}
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 py-3.5 text-base font-semibold text-white shadow-[0_8px_16px_rgba(249,115,22,0.2)] transition hover:bg-orange-600 disabled:opacity-50"
+            className={authPrimaryButtonClass}
           >
             {loading ? (
               <>

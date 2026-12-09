@@ -2,7 +2,13 @@
 
 import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import AuthFrame, { authInputClass, authLabelClass } from "./AuthFrame";
+import AuthFrame, {
+  authDescriptionClass,
+  authHeadingClass,
+  authInputClass,
+  authLabelClass,
+  authPrimaryButtonClass,
+} from "./AuthFrame";
 import { useApi } from "@/app/context/ApiContext";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import { motion, AnimatePresence } from "framer-motion";
@@ -27,7 +33,7 @@ const StatusModal = ({ isOpen, type, message, onClose }) => {
                     initial={{ scale: 0.9, opacity: 0, y: 20 }}
                     animate={{ scale: 1, opacity: 1, y: 0 }}
                     exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                    className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl border border-slate-100 dark:border-slate-800 relative overflow-hidden"
+                    className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-[2.5rem] p-8 border border-slate-100 dark:border-slate-800 relative overflow-hidden"
                 >
                     {/* Decorative Background */}
                     <div className={`absolute -top-24 -right-24 w-48 h-48 rounded-full blur-3xl opacity-20 ${type === 'success' ? 'bg-orange-500' : 'bg-rose-500'
@@ -41,7 +47,7 @@ const StatusModal = ({ isOpen, type, message, onClose }) => {
                     </button>
 
                     <div className="flex flex-col items-center text-center">
-                        <div className={`w-20 h-20 rounded-3xl flex items-center justify-center mb-6 shadow-sm ${type === 'success' ? 'bg-orange-50 text-orange-600' : 'bg-rose-50 text-rose-500'
+                        <div className={`w-20 h-20 rounded-3xl flex items-center justify-center mb-6 ${type === 'success' ? 'bg-orange-50 text-orange-600' : 'bg-rose-50 text-rose-500'
                             }`}>
                             {type === 'success' ? <CheckCircle2 size={40} /> : <AlertCircle size={40} />}
                         </div>
@@ -58,9 +64,9 @@ const StatusModal = ({ isOpen, type, message, onClose }) => {
                             whileHover={{ scale: 1.02 }}
                             whileTap={{ scale: 0.98 }}
                             onClick={onClose}
-                            className={`mt-8 w-full py-4 rounded-2xl font-bold text-sm transition-all shadow-lg ${type === 'success'
-                                ? 'bg-orange-600 hover:bg-orange-700 text-white shadow-orange-500/20'
-                                : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-slate-900/20'
+                            className={`mt-8 w-full py-4 rounded-2xl font-bold text-sm transition-all ${type === 'success'
+                                ? 'bg-orange-600 hover:bg-orange-700 text-white'
+                                : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
                                 }`}
                         >
                             {type === 'success' ? 'Continue to Sign In' : 'Try Again'}
@@ -186,8 +192,8 @@ export default function SetPassword() {
         <AuthFrame subtitle="Secure your account">
             <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="w-full">
                 <div className="mb-3 inline-flex rounded-full bg-orange-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-orange-700">Step 3 of 3 · Set password</div>
-                <h1 className="mb-1 text-[clamp(22px,3dvh,27px)] font-semibold tracking-tight">Create a password <Lock className="inline text-orange-500" size={22} /></h1>
-                <p className="mb-4 text-sm leading-relaxed text-slate-500">Choose a strong password of at least 8 characters. You&apos;ll use it to sign in.</p>
+                <h2 className={authHeadingClass}>Create a password <Lock className="inline text-orange-500" size={22} /></h2>
+                <p className={authDescriptionClass}>Choose a strong password of at least 8 characters. You&apos;ll use it to sign in.</p>
 
                 <form onSubmit={handleSetPassword} className="space-y-4">
                     <div className="space-y-1">
@@ -229,7 +235,7 @@ export default function SetPassword() {
                         whileTap={{ scale: 0.99 }}
                         type="submit"
                         disabled={loading}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 py-3.5 text-base font-semibold text-white shadow-[0_8px_16px_rgba(249,115,22,0.2)] transition hover:bg-orange-600 disabled:opacity-50"
+                        className={authPrimaryButtonClass}
                     >
                         {loading ? (
                             <>

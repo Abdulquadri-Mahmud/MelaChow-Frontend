@@ -46,10 +46,10 @@ export default function PartnerPortalPage() {
                         <motion.div
                             whileHover={{ scale: 1.02 }}
                             whileTap={{ scale: 0.98 }}
-                            className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-[32px] p-6 shadow-xl flex items-center justify-between transition-all duration-300 hover:border-orange-500/30 dark:hover:border-orange-500/30 hover:shadow-orange-500/10"
+                            className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-[32px] p-6 flex items-center justify-between transition-all duration-300 hover:border-orange-500/30 dark:hover:border-orange-500/30"
                         >
                             <div className="flex items-center gap-5">
-                                <div className="w-16 h-16 rounded-[20px] bg-orange-500/10 flex items-center justify-center text-orange-600 dark:text-orange-500 shadow-inner group-hover:bg-orange-600 group-hover:text-white transition-colors">
+                                <div className="w-16 h-16 rounded-[20px] bg-orange-500/10 flex items-center justify-center text-orange-600 dark:text-orange-500 group-hover:bg-orange-600 group-hover:text-white transition-colors">
                                     <Store size={28} />
                                 </div>
                                 <div>
@@ -68,10 +68,10 @@ export default function PartnerPortalPage() {
                         <motion.div
                             whileHover={{ scale: 1.02 }}
                             whileTap={{ scale: 0.98 }}
-                            className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-[32px] p-6 shadow-xl flex items-center justify-between transition-all duration-300 hover:border-blue-500/30 dark:hover:border-blue-500/30 hover:shadow-blue-500/10"
+                            className="bg-white/70 dark:bg-white/5 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-[32px] p-6 flex items-center justify-between transition-all duration-300 hover:border-blue-500/30 dark:hover:border-blue-500/30"
                         >
                             <div className="flex items-center gap-5">
-                                <div className="w-16 h-16 rounded-[20px] bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-inner group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                                <div className="w-16 h-16 rounded-[20px] bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:bg-blue-600 group-hover:text-white transition-colors">
                                     <Bike size={28} />
                                 </div>
                                 <div>

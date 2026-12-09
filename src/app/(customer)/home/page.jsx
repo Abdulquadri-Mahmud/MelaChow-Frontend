@@ -11,13 +11,11 @@ import MelaChowGoFeature from "@/app/components/Home_Components/MelaChowGoFeatur
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import { useLocationStore } from "@/app/store/userLocationStore";
 import AddressModal from "@/app/modals/AddressModal";
-import GuestLocationModal from "@/app/modals/GuestLocationModal";
 import DeliveredOrderReviewPrompt from "@/app/components/Home_Components/DeliveredOrderReviewPrompt";
 
 export default function HomePage() {
   const [mounted, setMounted] = useState(false);
-  const [isAddressOpen, setIsAddressOpen] = useState(false);
-  const [isGuestLocationOpen, setIsGuestLocationOpen] = useState(false);
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const { user, isLoading, hasCheckedSession, hasCachedSession } = useUserStorage();
   const { userLocation, syncWithUserAddress } = useLocationStore();
 
@@ -51,18 +49,6 @@ export default function HomePage() {
   const requiresGuestLocation = Boolean(!user && !isAuthStillResolving && !hasValidGuestLocation);
   const isLocationGateActive = mounted && (requiresSavedAddress || requiresGuestLocation);
 
-  // Enforce location modal automatically whenever customer lacks a usable location
-  useEffect(() => {
-    if (!mounted || isAuthStillResolving) return;
-    if (requiresSavedAddress) {
-      setIsGuestLocationOpen(false);
-      setIsAddressOpen(true);
-    } else if (requiresGuestLocation) {
-      setIsAddressOpen(false);
-      setIsGuestLocationOpen(true);
-    }
-  }, [mounted, isAuthStillResolving, requiresSavedAddress, requiresGuestLocation]);
-
   // Wait briefly on first-ever cold boot when no token/cache resolved yet before deciding Guest vs Signed-In
   if (!mounted || isAuthStillResolving) {
     return (
@@ -78,7 +64,7 @@ export default function HomePage() {
     <div className="min-h-screen bg-white dark:bg-zinc-950 pb-14 transition-colors duration-300">
       {!isLocationGateActive && (
         <>
-          <HomeHeader onGuestLocationClick={() => setIsGuestLocationOpen(true)} />
+          <HomeHeader onGuestLocationClick={() => setIsLocationModalOpen(true)} />
           <div className="md:px-4 p-2 space-y-2.5">
             <SearchBar />
             <PromoAnnouncementBanner />
@@ -86,7 +72,7 @@ export default function HomePage() {
             <CategoryList />
             <div id="vendor-list-anchor">
               <Suspense fallback={null}>
-                <VendorList user={user} onOpenGuestLocation={() => setIsGuestLocationOpen(true)} />
+                <VendorList user={user} onOpenGuestLocation={() => setIsLocationModalOpen(true)} />
               </Suspense>
             </div>
             <div className="space-y-2">
@@ -96,19 +82,12 @@ export default function HomePage() {
         </>
       )}
 
-      {/* Address Modal (logged-in users) */}
+      {/* Shared delivery-location modal for signed-in and guest customers */}
       <AddressModal
         user={user}
-        isOpen={requiresSavedAddress || isAddressOpen}
-        setIsOpen={requiresSavedAddress ? () => {} : setIsAddressOpen}
-        required={requiresSavedAddress}
-      />
-
-      {/* Guest Location Picker (guests / newly opened app) */}
-      <GuestLocationModal
-        isOpen={requiresGuestLocation || isGuestLocationOpen}
-        onClose={requiresGuestLocation ? () => {} : () => setIsGuestLocationOpen(false)}
-        required={requiresGuestLocation}
+        isOpen={requiresSavedAddress || requiresGuestLocation || isLocationModalOpen}
+        setIsOpen={setIsLocationModalOpen}
+        required={requiresSavedAddress || requiresGuestLocation}
       />
 
       {/* Delivered Order Rating Prompt (logged-in users) */}

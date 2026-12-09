@@ -21,7 +21,7 @@ export default function SearchBar() {
       className="mt-2 relative z-20 group"
       onClick={handleClick}
     >
-      <div className="relative flex items-center bg-white dark:bg-zinc-900 rounded-2xl px-3 py-2.5 border border-zinc-200/80 dark:border-zinc-800 shadow-xs hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-300 cursor-pointer">
+      <div className="relative flex items-center bg-white dark:bg-zinc-900 rounded-2xl px-3 py-2.5 border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-300 cursor-pointer">
         <div className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-xl mr-2.5 transition-colors">
           <Search className="text-zinc-600 dark:text-zinc-300 transition-colors" size={20} />
         </div>

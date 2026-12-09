@@ -108,9 +108,9 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
 
   if (isLoading || (isError && !banners?.length)) {
     return (
-      <div className="relative h-[168px] w-full overflow-hidden rounded-[20px] bg-slate-200 dark:bg-slate-800 animate-pulse sm:h-[220px] sm:rounded-[26px]">
+      <div className="relative h-[132px] w-full overflow-hidden rounded-[18px] bg-slate-200 dark:bg-slate-800 animate-pulse sm:h-[168px] sm:rounded-[22px]">
         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 dark:via-white/5 to-transparent animate-shimmer" />
-        <div className="max-w-[72%] space-y-2 p-4 sm:max-w-[65%] sm:space-y-3 sm:p-6">
+        <div className="max-w-[72%] space-y-1.5 p-3 sm:max-w-[65%] sm:space-y-2 sm:p-5">
           <div className="h-4 w-20 rounded-full bg-slate-300 dark:bg-slate-700" />
           <div className="h-6 w-48 rounded-xl bg-slate-300 dark:bg-slate-700" />
           <div className="h-3 w-36 rounded-lg bg-slate-300 dark:bg-slate-700" />
@@ -163,7 +163,7 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
               key={b._id}
               type="button"
               onClick={() => b.ctaLink && router.push(b.ctaLink)}
-              className="relative h-[168px] min-w-full snap-center overflow-hidden rounded-[20px] p-3.5 text-left text-white shadow-md transition-all duration-300 group/card cursor-pointer sm:h-[220px] sm:rounded-[26px] sm:p-6 sm:shadow-lg"
+              className="relative h-[132px] min-w-full snap-center overflow-hidden rounded-[18px] p-3 text-left text-white shadow-sm transition-all duration-300 group/card cursor-pointer sm:h-[168px] sm:rounded-[22px] sm:p-5 sm:shadow-md"
               style={{ background }}
               aria-label={
                 b.ctaText

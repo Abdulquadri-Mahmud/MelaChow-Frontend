@@ -6,6 +6,14 @@ import { useApi } from "@/app/context/ApiContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { Lock, ArrowRight, Loader2, RefreshCw, ShieldCheck, CheckCircle2, AlertCircle, X, Eye, EyeOff } from "lucide-react";
 import axios from "axios";
+import AuthFrame, {
+  authDescriptionClass,
+  authHeadingClass,
+  authInputClass,
+  authLabelClass,
+  authOtpInputClass,
+  authPrimaryButtonClass,
+} from "./AuthFrame";
 
 // --- Custom Status Modal Component ---
 const StatusModal = ({ isOpen, type, message, buttonText, onClose }) => {
@@ -23,7 +31,7 @@ const StatusModal = ({ isOpen, type, message, buttonText, onClose }) => {
           initial={{ scale: 0.9, opacity: 0, y: 20 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl border border-slate-100 dark:border-slate-800 relative overflow-hidden"
+          className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-[2.5rem] p-8 border border-slate-100 dark:border-slate-800 relative overflow-hidden"
         >
           {/* Decorative Background */}
           <div className={`absolute -top-24 -right-24 w-48 h-48 rounded-full blur-3xl opacity-20 ${type === 'success' ? 'bg-orange-500' : 'bg-rose-500'
@@ -37,7 +45,7 @@ const StatusModal = ({ isOpen, type, message, buttonText, onClose }) => {
           </button>
 
           <div className="flex flex-col items-center text-center">
-            <div className={`w-20 h-20 rounded-3xl flex items-center justify-center mb-6 shadow-sm ${type === 'success' ? 'bg-orange-50 text-orange-600' : 'bg-rose-50 text-rose-500'
+            <div className={`w-20 h-20 rounded-3xl flex items-center justify-center mb-6 ${type === 'success' ? 'bg-orange-50 text-orange-600' : 'bg-rose-50 text-rose-500'
               }`}>
               {type === 'success' ? <CheckCircle2 size={40} /> : <AlertCircle size={40} />}
             </div>
@@ -54,9 +62,9 @@ const StatusModal = ({ isOpen, type, message, buttonText, onClose }) => {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={onClose}
-              className={`mt-8 w-full py-4 rounded-2xl font-bold text-sm transition-all shadow-lg ${type === 'success'
-                  ? 'bg-orange-600 hover:bg-orange-700 text-white shadow-orange-500/20'
-                  : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-slate-900/20'
+              className={`mt-8 w-full py-4 rounded-2xl font-bold text-sm transition-all ${type === 'success'
+                  ? 'bg-orange-600 hover:bg-orange-700 text-white'
+                  : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
                 }`}
             >
               {type === 'success' ? (buttonText || 'Continue') : 'Try Again'}
@@ -257,26 +265,26 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-y-auto bg-[#fffaf4] px-4 py-5 pb-[env(safe-area-inset-bottom)] text-slate-900">
+    <AuthFrame subtitle="Account recovery">
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto flex w-full max-w-md flex-col"
+        className="w-full"
       >
         <div className="mb-5 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 shadow-sm">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-600">
             <Lock size={36} />
           </div>
 
-          <h1 className="mb-2 text-[27px] font-black uppercase tracking-tight text-slate-900">
+          <h2 className={authHeadingClass}>
             {step === 1 ? (
               <>Secure <span className="text-orange-600">Verify</span></>
             ) : (
               <>Set <span className="text-orange-600">Password</span></>
             )}
-          </h1>
-          <p className="text-xs font-semibold text-slate-500 mb-6 leading-relaxed">
+          </h2>
+          <p className={`${authDescriptionClass} mb-6`}>
             {step === 1 ? (
               <>
                 Enter the 6-digit code sent to<br />
@@ -303,7 +311,7 @@ export default function ResetPassword() {
                   onChange={(e) => handleChange(e.target.value, index)}
                   onKeyDown={(e) => handleKeyDown(e, index)}
                   onPaste={index === 0 ? handlePaste : undefined}
-                  className="h-12 min-w-0 flex-1 rounded-xl border border-orange-200 bg-white text-center text-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                  className={authOtpInputClass}
                 />
               ))}
             </div>
@@ -314,7 +322,7 @@ export default function ResetPassword() {
                 whileTap={{ scale: 0.99 }}
                 onClick={handleVerifyOTP}
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 py-3.5 text-base font-bold text-white shadow-lg shadow-orange-500/20 transition hover:bg-orange-700 disabled:opacity-50"
+                className={authPrimaryButtonClass}
               >
                 {loading ? (
                   <>
@@ -332,7 +340,7 @@ export default function ResetPassword() {
               <button
                 onClick={handleResendOTP}
                 disabled={resending}
-                className="w-full py-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all border border-orange-100 dark:border-orange-900/30 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/5 shadow-sm disabled:opacity-50"
+                className="w-full py-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all border border-orange-100 dark:border-orange-900/30 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/5 disabled:opacity-50"
               >
                 {resending ? (
                   <>
@@ -352,7 +360,7 @@ export default function ResetPassword() {
           <>
             {/* New Password Input */}
             <div className="space-y-2 mb-8">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-400 ml-1">New Password</label>
+              <label className={authLabelClass}>New password</label>
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
@@ -360,7 +368,7 @@ export default function ResetPassword() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full bg-slate-50 dark:bg-slate-800 p-4 pr-12 rounded-xl text-base font-medium dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all shadow-sm border border-transparent focus:border-orange-500/20"
+                  className={`${authInputClass} pr-12`}
                 />
                 <button
                   type="button"
@@ -378,7 +386,7 @@ export default function ResetPassword() {
                 whileTap={{ scale: 0.99 }}
                 onClick={handleSetNewPassword}
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 py-3.5 text-base font-bold text-white shadow-lg shadow-orange-500/20 transition hover:bg-orange-700 disabled:opacity-50"
+                className={authPrimaryButtonClass}
               >
                 {loading ? (
                   <>
@@ -403,6 +411,6 @@ export default function ResetPassword() {
         message={statusModal.message}
         onClose={closeModal}
       />
-    </div>
+    </AuthFrame>
   );
 }

@@ -14,7 +14,13 @@ import {
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
-import AuthFrame, { authInputClass, authLabelClass } from "./AuthFrame";
+import AuthFrame, {
+  authDescriptionClass,
+  authHeadingClass,
+  authInputClass,
+  authLabelClass,
+  authPrimaryButtonClass,
+} from "./AuthFrame";
 import { getPromoDeviceId } from "@/app/lib/promoDevice";
 
 const StatusModal = ({ isOpen, type, message, onClose }) => {
@@ -32,7 +38,7 @@ const StatusModal = ({ isOpen, type, message, onClose }) => {
           initial={{ scale: 0.9, opacity: 0, y: 20 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl border border-slate-100 dark:border-slate-800 relative overflow-hidden"
+          className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-[2.5rem] p-8 border border-slate-100 dark:border-slate-800 relative overflow-hidden"
         >
           <div
             className={`absolute -top-24 -right-24 w-48 h-48 rounded-full blur-3xl opacity-20 ${
@@ -49,7 +55,7 @@ const StatusModal = ({ isOpen, type, message, onClose }) => {
 
           <div className="flex flex-col items-center text-center">
             <div
-              className={`w-20 h-20 rounded-3xl flex items-center justify-center mb-6 shadow-sm ${
+              className={`w-20 h-20 rounded-3xl flex items-center justify-center mb-6 ${
                 type === "success"
                   ? "bg-orange-50 text-orange-600"
                   : "bg-rose-50 text-rose-500"
@@ -70,10 +76,10 @@ const StatusModal = ({ isOpen, type, message, onClose }) => {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={onClose}
-              className={`mt-8 w-full py-4 rounded-2xl font-bold text-sm transition-all shadow-lg ${
+              className={`mt-8 w-full py-4 rounded-2xl font-bold text-sm transition-all ${
                 type === "success"
-                  ? "bg-orange-600 hover:bg-orange-700 text-white shadow-orange-500/20"
-                  : "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-slate-900/20"
+                  ? "bg-orange-600 hover:bg-orange-700 text-white"
+                  : "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900"
               }`}
             >
               {type === "success" ? "Continue" : "Try Again"}
@@ -199,8 +205,8 @@ export default function Signup() {
         <div className="mb-3 inline-flex rounded-full bg-orange-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-orange-700">
           Step 1 of 3 · Account info
         </div>
-        <h2 className="mb-1 text-[clamp(22px,3dvh,27px)] font-semibold tracking-tight">Create account</h2>
-        <p className="mb-4 text-sm leading-relaxed text-slate-500">
+        <h2 className={authHeadingClass}>Create account</h2>
+        <p className={authDescriptionClass}>
           Fill in your details. We&apos;ll send a verification code to your email.
         </p>
         <form onSubmit={handleSubmit} className="space-y-3">
@@ -279,7 +285,7 @@ export default function Signup() {
             whileTap={{ scale: 0.99 }}
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 py-3.5 text-base font-semibold text-white shadow-[0_8px_16px_rgba(249,115,22,0.2)] transition hover:bg-orange-600 disabled:opacity-50"
+            className={authPrimaryButtonClass}
           >
             {loading ? (
               <>
