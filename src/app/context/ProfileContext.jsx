@@ -10,9 +10,9 @@ import { refreshCustomerAccessToken } from "../lib/customerApi";
 
 const ProfileContext = createContext(undefined);
 
-// A cold API instance can take several seconds to answer the first session
-// request, but 12s + 1 retry (~25s worst case) avoids trapping users for >60s.
-const PROFILE_REQUEST_TIMEOUT_MS = 12000;
+// A sleeping backend instance on mobile cold start can take >15s to answer,
+// so match mobile/axios 25s timeout before aborting session verification.
+const PROFILE_REQUEST_TIMEOUT_MS = 25000;
 
 const readCachedUser = () => {
   if (typeof window === "undefined") return undefined;
@@ -78,21 +78,29 @@ export const ProfileProvider = ({ children }) => {
 
       if (res.status === 401) {
         let refreshError = null;
+        let refreshUnauthorized = false;
         try {
           const accessToken = await refreshCustomerAccessToken();
           res = await fetchProfileWithTimeout(`${baseUrl}/user/auth/profile`, { credentials: "include", headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` } });
         } catch (error) {
           refreshError = error;
+          const errStatus = Number(error?.response?.status ?? error?.status);
+          refreshUnauthorized = errStatus === 401 || errStatus === 403;
         }
-        // A failed network request cannot prove that the saved session expired.
-        if (refreshError && (!refreshError.response || refreshError.response.status >= 500)) {
+        // A failed network/timeout/5xx request cannot prove that the saved session expired.
+        if (refreshError && !refreshUnauthorized) {
           throw refreshError;
+        }
+        if (refreshUnauthorized) {
+          TokenManager.clearToken();
+          localStorage.removeItem("melachow_user_cache");
+          return null;
         }
       }
 
-      if (res.status === 401) {
-        // Always clear stale cache on 401 — prevents it from surfacing as
-        // placeholder data the next time the app opens.
+      if (res.status === 401 || res.status === 403) {
+        // Always clear stale cache on confirmed auth rejection — prevents it
+        // from surfacing as cached data the next time the app opens.
         TokenManager.clearToken();
         localStorage.removeItem("melachow_user_cache");
 
@@ -125,7 +133,13 @@ export const ProfileProvider = ({ children }) => {
     queryKey: ["userProfile"],
     queryFn: fetchProfile,
 
-    placeholderData: readCachedUser,
+    // Keep cached authenticated user across transient cold-start timeouts so
+    // /home feeds start immediately and HomeHeader / /profile never flash "Sign In".
+    initialData: () => {
+      if (typeof window === "undefined") return undefined;
+      return TokenManager.getToken() ? readCachedUser() : undefined;
+    },
+    initialDataUpdatedAt: 0,
 
     staleTime: 1000 * 60 * 15, // 15 minutes
     gcTime: Infinity,
@@ -150,12 +164,17 @@ export const ProfileProvider = ({ children }) => {
     refetchOnReconnect: true,
   });
 
-  // ✅ Track if the VERY FIRST check has completed
+  // ✅ Track if initial session verification has reached a decisive state
   const [hasInitialCheckDone, setHasInitialCheckDone] = React.useState(false);
 
   useEffect(() => {
-    // Only set to true once, never reset to false
-    if (!hasInitialCheckDone && fetchStatus === 'idle' && (status === 'success' || status === 'error')) {
+    if (hasInitialCheckDone) return;
+    if (fetchStatus === 'idle' && status === 'success') {
+      setHasInitialCheckDone(true);
+      return;
+    }
+    // Only mark checked on error if there is no saved token waiting for recovery
+    if (fetchStatus === 'idle' && status === 'error' && !TokenManager.getToken()) {
       setHasInitialCheckDone(true);
     }
   }, [fetchStatus, status, hasInitialCheckDone]);

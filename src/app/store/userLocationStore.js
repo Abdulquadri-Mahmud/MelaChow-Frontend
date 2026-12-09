@@ -33,7 +33,17 @@ export const useLocationStore = create((set, get) => ({
     },
 
     syncWithUserAddress: (user) => {
-        if (!user || !Array.isArray(user.addresses) || user.addresses.length === 0) return;
+        if (!user) return;
+        const currentLoc = get().userLocation;
+        if (!Array.isArray(user.addresses) || user.addresses.length === 0) {
+            if (currentLoc && (!currentLoc.source || currentLoc.source === "user_address")) {
+                if (typeof window !== "undefined") {
+                    localStorage.removeItem("melachow_location");
+                }
+                set({ userLocation: null });
+            }
+            return;
+        }
 
         const defaultAddr = user.addresses.find((a) => a.isDefault) || user.addresses[0];
         const city = defaultAddr?.city || defaultAddr?.cityName || "";

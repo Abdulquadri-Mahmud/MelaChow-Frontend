@@ -18,12 +18,13 @@ import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 import axios from "axios";
 import { useApi } from "@/app/context/ApiContext";
-import { normalizeAddress } from "@/app/lib/addressUtils";
+import { normalizeAddress, normalizeUserAddresses } from "@/app/lib/addressUtils";
 import { ANALYTICS_EVENTS, trackEvent } from "@/app/lib/analytics/posthog";
 import { extractCoarseDeliveryArea } from "@/app/lib/analytics/events";
 import AddressSkeleton from "../skeleton/AddressSkeleton";
 import AddressAutocomplete from "../AddressAutocomplete";
 import { getDeliveryPosition, reverseGeocodeWithOpenStreetMap } from "@/app/lib/deliveryGeolocation";
+import { useLocationStore } from "@/app/store/userLocationStore";
 
 export default function AddressPage() {
   const router = useRouter();
@@ -137,8 +138,16 @@ export default function AddressPage() {
 
       const nextList = (res.data.addresses || []).map(normalizeAddress);
       setAddresses(nextList);
+      queryClient.setQueryData(["userProfile"], (prev) => {
+        if (!prev) return prev;
+        const updated = normalizeUserAddresses({ ...prev, addresses: nextList });
+        try { localStorage.setItem("melachow_user_cache", JSON.stringify(updated)); } catch {}
+        useLocationStore.getState().syncWithUserAddress(updated);
+        return updated;
+      });
       queryClient.invalidateQueries({ queryKey: ["userProfile"] });
       queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
+      queryClient.invalidateQueries({ queryKey: ["smartRecommendations"] });
       closeForm();
     } catch (err) {
       toast.error(err.response?.data?.message || "Could not save address");
@@ -151,13 +160,30 @@ export default function AddressPage() {
     if (!selectedAddressId) return;
     setDeletingId(selectedAddressId);
     try {
-      await axios.delete(`${baseUrl}/user/auth/address/delete-address`, {
+      const res = await axios.delete(`${baseUrl}/user/auth/address/delete-address`, {
         params: { addressId: selectedAddressId },
         withCredentials: true,
       });
-      setAddresses((prev) => prev.filter((addr) => addr._id !== selectedAddressId));
+      const nextList = Array.isArray(res.data?.addresses)
+        ? res.data.addresses.map(normalizeAddress)
+        : addresses.filter((addr) => addr._id !== selectedAddressId);
+      setAddresses(nextList);
+      queryClient.setQueryData(["userProfile"], (prev) => {
+        if (!prev) return prev;
+        const updated = normalizeUserAddresses({ ...prev, addresses: nextList });
+        try { localStorage.setItem("melachow_user_cache", JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+      if (nextList.length === 0) {
+        useLocationStore.getState().clearLocation();
+        queryClient.removeQueries({ queryKey: ["vendors-nearby"] });
+        queryClient.removeQueries({ queryKey: ["smartRecommendations"] });
+      } else {
+        useLocationStore.getState().syncWithUserAddress({ addresses: nextList });
+        queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
+        queryClient.invalidateQueries({ queryKey: ["smartRecommendations"] });
+      }
       queryClient.invalidateQueries({ queryKey: ["userProfile"] });
-      queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
       toast.success("Address removed");
     } catch {
       toast.error("Failed to delete address");
@@ -179,8 +205,16 @@ export default function AddressPage() {
       );
       const nextList = (res.data.addresses || []).map(normalizeAddress);
       setAddresses(nextList);
+      queryClient.setQueryData(["userProfile"], (prev) => {
+        if (!prev) return prev;
+        const updated = normalizeUserAddresses({ ...prev, addresses: nextList });
+        try { localStorage.setItem("melachow_user_cache", JSON.stringify(updated)); } catch {}
+        useLocationStore.getState().syncWithUserAddress(updated);
+        return updated;
+      });
       queryClient.invalidateQueries({ queryKey: ["userProfile"] });
       queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
+      queryClient.invalidateQueries({ queryKey: ["smartRecommendations"] });
       toast.success("Default delivery address updated");
       const updatedDefault = nextList.find((a) => a._id === id || a.isDefault);
       trackEvent(ANALYTICS_EVENTS.CHECKOUT_DELIVERY_ADDRESS_CHANGED, {

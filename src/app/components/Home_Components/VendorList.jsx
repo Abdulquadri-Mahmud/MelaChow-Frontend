@@ -257,17 +257,26 @@ export default function VendorList({ user, onOpenGuestLocation }) {
   const filterFreeDelivery =
     searchParams.get("freeDelivery") === "true" ||
     searchParams.get("promo") === "free-delivery";
+  const hasLoggedInEmptyAddresses = Boolean(user && (!Array.isArray(user.addresses) || user.addresses.length === 0));
   const customerAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
   const customerAddressId = customerAddress?._id || customerAddress?.id || null;
   const savedCoords = getCoordinates(customerAddress);
   const guestCoords =
-    Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))
+    !user && Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))
       ? { lat: Number(userLocation.lat), lng: Number(userLocation.lng) }
       : null;
   const customerCoords = savedCoords || guestCoords;
-  const resolvedCity = userLocation?.city || customerAddress?.city || customerAddress?.cityName || "";
-  const resolvedState = userLocation?.state || customerAddress?.state || customerAddress?.stateName || "";
-  const canQueryNearby = Boolean(customerAddressId || customerCoords || (resolvedCity && resolvedState));
+  const resolvedCity = hasLoggedInEmptyAddresses
+    ? ""
+    : user
+      ? (customerAddress?.city || customerAddress?.cityName || userLocation?.city || "")
+      : (userLocation?.city || "");
+  const resolvedState = hasLoggedInEmptyAddresses
+    ? ""
+    : user
+      ? (customerAddress?.state || customerAddress?.stateName || userLocation?.state || "")
+      : (userLocation?.state || "");
+  const canQueryNearby = !hasLoggedInEmptyAddresses && Boolean(customerAddressId || customerCoords || (resolvedCity && resolvedState));
 
   React.useEffect(() => {
     setMounted(true);

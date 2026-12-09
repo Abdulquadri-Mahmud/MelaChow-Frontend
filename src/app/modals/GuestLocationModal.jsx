@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import Link from "next/link";
 import { Compass, Loader2, MapPin, Navigation, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { useLocationStore } from "@/app/store/userLocationStore";
@@ -12,7 +13,7 @@ import {
   searchOpenStreetMapAddress,
 } from "@/app/lib/deliveryGeolocation";
 
-export default function GuestLocationModal({ isOpen, onClose }) {
+export default function GuestLocationModal({ isOpen, onClose, required = false }) {
   const { setLocation } = useLocationStore();
 
   const [locating, setLocating] = useState(false);
@@ -22,6 +23,22 @@ export default function GuestLocationModal({ isOpen, onClose }) {
 
   const [availableLocations, setAvailableLocations] = useState([]);
   const [loadingCities, setLoadingCities] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event) => {
+      if (required && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.body.style.overflow = "unset";
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [isOpen, required]);
 
   useEffect(() => {
     if (!isOpen || availableLocations.length > 0) return;
@@ -146,21 +163,35 @@ export default function GuestLocationModal({ isOpen, onClose }) {
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[10001] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
+      <div
+        onClick={!required ? onClose : undefined}
+        className={
+          required
+            ? "fixed inset-0 z-[999999] flex h-[100dvh] w-full flex-col bg-white dark:bg-zinc-950"
+            : "fixed inset-0 z-[10001] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
+        }
+      >
         <motion.div
-          initial={{ y: 40, opacity: 0 }}
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => e.stopPropagation()}
+          initial={{ y: required ? 12 : 40, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 40, opacity: 0 }}
-          className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 shadow-2xl overflow-hidden max-h-[85vh] flex flex-col"
+          exit={{ y: required ? 12 : 40, opacity: 0 }}
+          className={
+            required
+              ? "mx-auto flex h-full w-full max-w-lg flex-col bg-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] dark:bg-zinc-950"
+              : "w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 shadow-2xl overflow-hidden max-h-[85vh] flex flex-col"
+          }
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
+          <div className="flex shrink-0 items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 dark:bg-orange-500/15 text-orange-600">
-                <MapPin size={18} />
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-orange-50 dark:bg-orange-500/15 text-orange-600">
+                <MapPin size={20} />
               </div>
               <div>
-                <h2 className="text-base font-bold text-zinc-900 dark:text-white">
+                <h2 className="text-base font-extrabold text-zinc-900 dark:text-white">
                   Where should we deliver?
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -168,17 +199,19 @@ export default function GuestLocationModal({ isOpen, onClose }) {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close location picker"
-              className="rounded-full bg-zinc-100 dark:bg-zinc-800 p-2 text-zinc-500 dark:text-zinc-400"
-            >
-              <X size={16} />
-            </button>
+            {!required && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close location picker"
+                className="rounded-full bg-zinc-100 dark:bg-zinc-800 p-2 text-zinc-500 dark:text-zinc-400"
+              >
+                <X size={16} />
+              </button>
+            )}
           </div>
 
-          <div className="p-5 space-y-4 overflow-y-auto">
+          <div className="flex-1 p-5 space-y-4 overflow-y-auto">
             {/* 1-Tap GPS */}
             <button
               type="button"
@@ -268,6 +301,17 @@ export default function GuestLocationModal({ isOpen, onClose }) {
                 </p>
               )}
             </div>
+            {/* Optional sign-in shortcut on mandatory full-page gate so existing customers can load saved addresses */}
+            {required && (
+              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 text-center">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Already have an account?{" "}
+                  <Link href="/auth/signin" className="font-bold text-orange-600 hover:underline">
+                    Sign in
+                  </Link>
+                </p>
+              </div>
+            )}
           </div>
         </motion.div>
       </div>

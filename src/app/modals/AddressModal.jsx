@@ -11,13 +11,14 @@ import { useApi } from "../context/ApiContext";
 import { normalizeAddress, normalizeUserAddresses } from "../lib/addressUtils";
 import { getDeliveryPosition, reverseGeocodeWithOpenStreetMap } from "../lib/deliveryGeolocation";
 import AddressAutocomplete from "../components/AddressAutocomplete";
+import { useLocationStore } from "../store/userLocationStore";
 
 const subscribe = () => () => {};
 const hasCoordinates = (address) =>
   Number.isFinite(Number(address?.coordinates?.lat ?? address?.latitude)) &&
   Number.isFinite(Number(address?.coordinates?.lng ?? address?.longitude));
 
-export default function AddressModal({ user, isOpen, setIsOpen }) {
+export default function AddressModal({ user, isOpen, setIsOpen, required = false }) {
   const [showAddNew, setShowAddNew] = useState(false);
   const [addressLine, setAddressLine] = useState("");
   const [coordinates, setCoordinates] = useState(null);
@@ -37,6 +38,19 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
   }, [user?.addresses]);
 
   const hasUsableAddress = savedAddresses.some(hasCoordinates);
+  const isMandatory = Boolean(required || !hasUsableAddress);
+
+  useEffect(() => {
+    if (!isOpen || !isMandatory) return;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [isOpen, isMandatory]);
 
   useEffect(() => {
     document.body.style.overflow = isOpen ? "hidden" : "unset";
@@ -72,13 +86,17 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
         { params: { addressId: id }, withCredentials: true, timeout: 20000 }
       );
       const addresses = response.data?.addresses || [];
-      queryClient.setQueryData(["userProfile"], (previous) =>
-        normalizeUserAddresses(previous ? { ...previous, addresses } : { ...user, addresses })
-      );
+      const updatedUser = normalizeUserAddresses(previousUser(user, addresses));
+      queryClient.setQueryData(["userProfile"], updatedUser);
+      try {
+        localStorage.setItem("melachow_user_cache", JSON.stringify(updatedUser));
+      } catch {}
+      useLocationStore.getState().syncWithUserAddress(updatedUser);
       toast.success("Delivery location updated");
       setIsOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["userProfile"] });
       void queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
+      void queryClient.invalidateQueries({ queryKey: ["smartRecommendations"] });
     } catch (err) {
       toast.error(err?.response?.data?.message || "Could not switch default address");
     } finally {
@@ -139,13 +157,19 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
       );
 
       const addresses = response.data?.addresses || [];
+      const updatedUser = normalizeUserAddresses({ ...(user || {}), addresses });
       queryClient.setQueryData(["userProfile"], (previous) =>
-        normalizeUserAddresses(previous ? { ...previous, addresses } : { ...user, addresses })
+        normalizeUserAddresses(previous ? { ...previous, addresses } : updatedUser)
       );
+      try {
+        localStorage.setItem("melachow_user_cache", JSON.stringify(updatedUser));
+      } catch {}
+      useLocationStore.getState().syncWithUserAddress(updatedUser);
       setIsOpen(false);
       toast.success("Delivery location saved", { id: toastId });
       void queryClient.invalidateQueries({ queryKey: ["userProfile"] });
       void queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
+      void queryClient.invalidateQueries({ queryKey: ["smartRecommendations"] });
     } catch (error) {
       const message =
         error.code === "ECONNABORTED"
@@ -157,46 +181,71 @@ export default function AddressModal({ user, isOpen, setIsOpen }) {
     }
   };
 
+  const previousUser = (current, addresses) => ({ ...(current || {}), addresses });
+
   if (!mounted) return null;
 
   return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[999999] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4">
-          <motion.button
-            type="button"
-            aria-label="Close location dialog"
-            className="absolute inset-0 cursor-default"
-            onClick={hasUsableAddress ? () => setIsOpen(false) : undefined}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          />
+        <div
+          className={
+            isMandatory
+              ? "fixed inset-0 z-[999999] flex h-[100dvh] w-full flex-col bg-white dark:bg-zinc-950"
+              : "fixed inset-0 z-[999999] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+          }
+        >
+          {!isMandatory && (
+            <motion.button
+              type="button"
+              aria-label="Close location dialog"
+              className="absolute inset-0 cursor-default"
+              onClick={() => setIsOpen(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            />
+          )}
 
           <motion.section
             role="dialog"
             aria-modal="true"
             aria-labelledby="location-title"
-            className="relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white dark:bg-zinc-900 sm:max-w-md sm:rounded-3xl"
-            initial={{ opacity: 0, y: "100%" }}
+            className={
+              isMandatory
+                ? "relative z-10 mx-auto flex h-full w-full max-w-lg flex-col bg-white pt-[env(safe-area-inset-top)] dark:bg-zinc-950"
+                : "relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white dark:bg-zinc-900 sm:max-w-md sm:rounded-3xl"
+            }
+            initial={{ opacity: 0, y: isMandatory ? 12 : "100%" }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: "100%" }}
+            exit={{ opacity: 0, y: isMandatory ? 12 : "100%" }}
             transition={{ type: "spring", damping: 28, stiffness: 320 }}
           >
-            {/* Mobile Drag Handle */}
-            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-zinc-200 dark:bg-zinc-700 sm:hidden" />
+            {/* Mobile Drag Handle (voluntary sheet mode only) */}
+            {!isMandatory && (
+              <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-zinc-200 dark:bg-zinc-700 sm:hidden" />
+            )}
 
             {/* Clean Flat Header */}
-            <header className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
-              <div>
-                <h2 id="location-title" className="text-base font-extrabold text-zinc-900 dark:text-white">
-                  Delivery Location
-                </h2>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Switch your default address or add a new spot
-                </p>
+            <header className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-5 py-4 dark:border-zinc-800">
+              <div className="flex items-center gap-3">
+                {isMandatory && (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 dark:bg-orange-500/15">
+                    <MapPin size={20} />
+                  </div>
+                )}
+                <div>
+                  <h2 id="location-title" className="text-base font-extrabold text-zinc-900 dark:text-white">
+                    {isMandatory ? "Set Your Delivery Location" : "Delivery Location"}
+                  </h2>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {isMandatory
+                      ? "Add your delivery address to discover restaurants and fees near you"
+                      : "Switch your default address or add a new spot"}
+                  </p>
+                </div>
               </div>
-              {hasUsableAddress && (
+              {!isMandatory && hasUsableAddress && (
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}

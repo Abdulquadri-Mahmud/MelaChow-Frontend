@@ -76,25 +76,26 @@ const silentRefreshToken = async () => {
 };
 
 export const fetchUser = async () => {
-  // No token arg needed; cookies are sent automatically
-
   const token = TokenManager.getToken('user');
-  const headers = {};
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  const res = await fetch("/api/user/auth/profile", {
-    credentials: "include", // ✅ vital for cookies
-    headers: headers
+  let res = await fetch("/api/user/auth/profile", {
+    credentials: "include",
+    headers,
   });
 
-  // console.log(res)
+  if (res.status === 401) {
+    const refreshed = await silentRefreshToken();
+    if (refreshed) {
+      const nextToken = TokenManager.getToken('user');
+      res = await fetch("/api/user/auth/profile", {
+        credentials: "include",
+        headers: nextToken ? { Authorization: `Bearer ${nextToken}` } : {},
+      });
+    }
+  }
 
   if (res.status === 401) {
-    // If 401, just return null (Guest). 
-    // Do not force logout/redirect via event, as this might be the initial check.
     return null;
   }
 

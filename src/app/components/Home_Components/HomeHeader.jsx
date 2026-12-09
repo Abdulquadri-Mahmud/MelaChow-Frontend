@@ -9,9 +9,10 @@ import { useRouter } from "next/navigation";
 import NotificationBell from "@/app/components/NotificationBell";
 import ProfileIconWithBadge from "../App_Header/ProfileIconWithBadge";
 import { useLocationStore } from "@/app/store/userLocationStore";
+import { TokenManager } from "@/app/lib/auth-token";
 
 export default function HomeHeader({ onGuestLocationClick }) {
-  const { user, isLoading } = useUserStorage();
+  const { user, isLoading, hasCheckedSession } = useUserStorage();
   const { userLocation } = useLocationStore();
   const { cartItemCount } = useCart();
   const router = useRouter();
@@ -44,6 +45,13 @@ export default function HomeHeader({ onGuestLocationClick }) {
       router.push('/auth/signin');
     }
   };
+
+  const showGuestSignIn =
+    isMounted &&
+    !user &&
+    hasCheckedSession &&
+    !isLoading &&
+    !TokenManager.getToken("user");
 
   return (
     <header
@@ -90,18 +98,23 @@ export default function HomeHeader({ onGuestLocationClick }) {
             {/* Right Section: Actions & User */}
             <div className="flex items-center gap-3 md:gap-4">
 
-              {/* Notification Bell (logged in) or Sign In pill (guest) */}
+              {/* Notification Bell (logged in), shimmer while checking, or Sign In pill (confirmed guest) */}
               {user ? (
                 <div className="p-0.5">
                   <NotificationBell />
                 </div>
-              ) : (
+              ) : showGuestSignIn ? (
                 <Link
                   href="/auth/signin"
                   className="rounded-xl bg-orange-600 px-3 py-2 text-xs font-bold text-white shadow-sm shadow-orange-600/20 active:scale-95 transition"
                 >
                   Sign In
                 </Link>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="h-9 w-16 rounded-xl bg-zinc-100 dark:bg-zinc-800 animate-pulse"
+                />
               )}
 
               {/* Cart Button - Styled for Premium Feel */}

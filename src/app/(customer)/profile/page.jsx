@@ -1,44 +1,21 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import Header2 from "@/app/components/App_Header/Header2";
 import { BiQuestionMark } from "react-icons/bi";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { fetchUser } from "@/app/lib/api";
 import User_Profile from "@/app/components/user_profile/User_Profile";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
 import ProtectedRoute from "@/app/components/protected-route/ProtectedRoute";
 import ProfilePageSkeleton from "@/app/skeleton/ProfilePageSkeleton";
+import { TokenManager } from "@/app/lib/auth-token";
 
 export default function ProfilePage() {
-  // const [token, setToken] = useState(undefined); // Removed
-  const { user, hasCheckedSession } = useUserStorage();
+  const { user, isLoading, isFetching, hasCheckedSession, refetchProfile } = useUserStorage();
+  const hasSavedToken = typeof window !== "undefined" && Boolean(TokenManager.getToken("user"));
 
-  // Fetch user profile only when authenticated
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["user"],
-    queryFn: () => fetchUser(),
-    enabled: Boolean(user),
-    staleTime: 1000 * 60 * 15, // 15 minutes
-    gcTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnMount: false,
-    retry: false,
-  });
-
-  const [userData, setUserData] = useState(null);
-
-  useEffect(() => {
-    if (data?.user) {
-      setUserData(data.user);
-    }
-  }, [data]);
-
-  const refreshUser = () => refetch();
-
-  // Guest / unauthenticated view — clean Sign In & Create Account card
-  if ((hasCheckedSession && !user) || isError) {
+  // Confirmed guest view — only when auth resolution is complete with no active user or saved token
+  if (!user && hasCheckedSession && !isFetching && !hasSavedToken) {
     return (
       <div className="bg-zinc-50 dark:bg-zinc-950 min-h-screen font-display text-[#181410] dark:text-white pb-28">
         <Header2 />
@@ -93,8 +70,10 @@ export default function ProfilePage() {
     );
   }
 
-  // Show loading if query is in progress or userData is not yet available
-  if (isLoading || !userData) return <ProfilePageSkeleton />;
+  // Show loading while session/token is still resolving
+  if (!user && (isLoading || isFetching || !hasCheckedSession || hasSavedToken)) {
+    return <ProfilePageSkeleton />;
+  }
 
   // Show user profile once data is ready
   return (
@@ -103,9 +82,9 @@ export default function ProfilePage() {
         {/* <Header2 /> */}
         <div className="">
           <User_Profile
-            userData={userData}
-            isLoading={isLoading}
-            onProfileUpdate={refreshUser}
+            userData={user}
+            isLoading={isLoading && !user}
+            onProfileUpdate={refetchProfile}
           />
         </div>
       </div>

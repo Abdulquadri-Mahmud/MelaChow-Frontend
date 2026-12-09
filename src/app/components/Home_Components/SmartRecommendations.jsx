@@ -155,17 +155,27 @@ const RecommendationSection = ({ title, icon: Icon, items, customerAddress, near
 
 // --- Main Container ---
 export default function SmartRecommendations({ user }) {
+    const hasLoggedInEmptyAddresses = Boolean(user && (!Array.isArray(user.addresses) || user.addresses.length === 0));
     const customerAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
     const customerAddressId = customerAddress?._id || customerAddress?.id || null;
     const { userLocation } = useLocationStore();
     const savedCoords = getCoordinates(customerAddress);
     const guestCoords =
-        Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))
+        !user && Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))
             ? { lat: Number(userLocation.lat), lng: Number(userLocation.lng) }
             : null;
     const customerCoords = savedCoords || guestCoords;
-    const targetCity = userLocation?.city || customerAddress?.city || customerAddress?.cityName || "";
-    const targetState = userLocation?.state || customerAddress?.state || customerAddress?.stateName || "";
+    const targetCity = hasLoggedInEmptyAddresses
+        ? ""
+        : user
+            ? (customerAddress?.city || customerAddress?.cityName || userLocation?.city || "")
+            : (userLocation?.city || "");
+    const targetState = hasLoggedInEmptyAddresses
+        ? ""
+        : user
+            ? (customerAddress?.state || customerAddress?.stateName || userLocation?.state || "")
+            : (userLocation?.state || "");
+    const canQueryNearby = !hasLoggedInEmptyAddresses && Boolean(customerAddressId || customerCoords || (targetCity && targetState));
 
     const { data: nearbyData } = useQuery({
         queryKey: ["vendors-nearby", targetCity, targetState, customerAddressId, customerCoords?.lat, customerCoords?.lng],
@@ -176,7 +186,7 @@ export default function SmartRecommendations({ user }) {
             lat: customerCoords?.lat,
             lng: customerCoords?.lng,
         }),
-        enabled: Boolean(customerAddressId || customerCoords || (targetCity && targetState)),
+        enabled: canQueryNearby,
         staleTime: 5 * 60 * 1000,
         gcTime: 10 * 60 * 1000,
     });
@@ -194,12 +204,15 @@ export default function SmartRecommendations({ user }) {
             lat: customerCoords?.lat,
             lng: customerCoords?.lng,
         }),
+        enabled: canQueryNearby,
         staleTime: 1000 * 60 * 5,
         retry: 3,
         retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 8000),
         refetchOnReconnect: true,
         refetchOnWindowFocus: false,
     });
+
+    if (!canQueryNearby) return null;
 
     if (isLoading || (isError && !recommendations?.data)) {
         return (

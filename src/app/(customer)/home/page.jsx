@@ -15,72 +15,104 @@ import GuestLocationModal from "@/app/modals/GuestLocationModal";
 import DeliveredOrderReviewPrompt from "@/app/components/Home_Components/DeliveredOrderReviewPrompt";
 
 export default function HomePage() {
+  const [mounted, setMounted] = useState(false);
   const [isAddressOpen, setIsAddressOpen] = useState(false);
   const [isGuestLocationOpen, setIsGuestLocationOpen] = useState(false);
-  const { user, isLoading, hasCheckedSession } = useUserStorage();
-  const { userLocation } = useLocationStore();
+  const { user, isLoading, hasCheckedSession, hasCachedSession } = useUserStorage();
+  const { userLocation, syncWithUserAddress } = useLocationStore();
 
-  // Auto-open AddressModal for logged-in users with no saved address coordinates
   useEffect(() => {
-    const defaultAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
-    const hasCoordinates =
-      Number.isFinite(Number(defaultAddress?.coordinates?.lat ?? defaultAddress?.latitude)) &&
-      Number.isFinite(Number(defaultAddress?.coordinates?.lng ?? defaultAddress?.longitude));
-    if (!isLoading && user && !hasCoordinates) {
-      const timer = window.setTimeout(() => setIsAddressOpen(true), 0);
-      return () => window.clearTimeout(timer);
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      syncWithUserAddress(user);
     }
-  }, [user, isLoading]);
+  }, [user, syncWithUserAddress]);
 
-  // Auto-prompt guest users immediately on Home if they have no GPS coordinates
-  // and have not explicitly selected a guest location yet
+  const savedAddresses = Array.isArray(user?.addresses) ? user.addresses : [];
+  const defaultAddress = savedAddresses.find((address) => address.isDefault) || savedAddresses[0];
+  const hasSavedCoordinates = Boolean(
+    defaultAddress &&
+    Number.isFinite(Number(defaultAddress?.coordinates?.lat ?? defaultAddress?.latitude)) &&
+    Number.isFinite(Number(defaultAddress?.coordinates?.lng ?? defaultAddress?.longitude))
+  );
+
+  const hasGuestCoords =
+    Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng));
+  const hasExplicitGuestPick = Boolean(
+    userLocation?.source === "guest" && userLocation?.city && userLocation?.state
+  );
+  const hasValidGuestLocation = hasGuestCoords || hasExplicitGuestPick;
+
+  const isAuthStillResolving = !user && !hasCachedSession && (!hasCheckedSession || isLoading);
+  const requiresSavedAddress = Boolean(user && !hasSavedCoordinates);
+  const requiresGuestLocation = Boolean(!user && !isAuthStillResolving && !hasValidGuestLocation);
+  const isLocationGateActive = mounted && (requiresSavedAddress || requiresGuestLocation);
+
+  // Enforce location modal automatically whenever customer lacks a usable location
   useEffect(() => {
-    if (!hasCheckedSession || isLoading || user) return;
-    const hasCoords =
-      Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng));
-    const hasExplicitGuestPick = Boolean(
-      userLocation?.source === "guest" && userLocation?.city && userLocation?.state
+    if (!mounted || isAuthStillResolving) return;
+    if (requiresSavedAddress) {
+      setIsGuestLocationOpen(false);
+      setIsAddressOpen(true);
+    } else if (requiresGuestLocation) {
+      setIsAddressOpen(false);
+      setIsGuestLocationOpen(true);
+    }
+  }, [mounted, isAuthStillResolving, requiresSavedAddress, requiresGuestLocation]);
+
+  // Wait briefly on first-ever cold boot when no token/cache resolved yet before deciding Guest vs Signed-In
+  if (!mounted || isAuthStillResolving) {
+    return (
+      <div className="min-h-screen bg-white dark:bg-zinc-950 p-4 space-y-4">
+        <div className="h-12 w-full rounded-2xl bg-zinc-100 dark:bg-zinc-900 animate-pulse" />
+        <div className="h-11 w-full rounded-2xl bg-zinc-100 dark:bg-zinc-900 animate-pulse" />
+        <div className="h-32 w-full rounded-2xl bg-zinc-100 dark:bg-zinc-900 animate-pulse" />
+      </div>
     );
-    if (!hasCoords && !hasExplicitGuestPick && typeof window !== "undefined" && sessionStorage.getItem("melachow_guest_loc_prompted") !== "1") {
-      sessionStorage.setItem("melachow_guest_loc_prompted", "1");
-      const timer = window.setTimeout(() => setIsGuestLocationOpen(true), 250);
-      return () => window.clearTimeout(timer);
-    }
-  }, [hasCheckedSession, isLoading, user, userLocation]);
+  }
 
   return (
     <div className="min-h-screen bg-white dark:bg-zinc-950 pb-14 transition-colors duration-300">
-      <HomeHeader onGuestLocationClick={() => setIsGuestLocationOpen(true)} />
-      <div className="md:px-4 p-2 space-y-2.5">
-        <SearchBar />
-        <PromoAnnouncementBanner />
-        <MelaChowGoFeature />
-        <CategoryList />
-        <div id="vendor-list-anchor">
-          <Suspense fallback={null}>
-            <VendorList user={user} onOpenGuestLocation={() => setIsGuestLocationOpen(true)} />
-          </Suspense>
-        </div>
-        <div className="space-y-2">
-          <SmartRecommendations user={user} />
-        </div>
-      </div>
+      {!isLocationGateActive && (
+        <>
+          <HomeHeader onGuestLocationClick={() => setIsGuestLocationOpen(true)} />
+          <div className="md:px-4 p-2 space-y-2.5">
+            <SearchBar />
+            <PromoAnnouncementBanner />
+            <MelaChowGoFeature />
+            <CategoryList />
+            <div id="vendor-list-anchor">
+              <Suspense fallback={null}>
+                <VendorList user={user} onOpenGuestLocation={() => setIsGuestLocationOpen(true)} />
+              </Suspense>
+            </div>
+            <div className="space-y-2">
+              <SmartRecommendations user={user} />
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Address Modal (logged-in users) */}
       <AddressModal
         user={user}
-        isOpen={isAddressOpen}
-        setIsOpen={setIsAddressOpen}
+        isOpen={requiresSavedAddress || isAddressOpen}
+        setIsOpen={requiresSavedAddress ? () => {} : setIsAddressOpen}
+        required={requiresSavedAddress}
       />
 
-      {/* Guest Location Picker (guests) */}
+      {/* Guest Location Picker (guests / newly opened app) */}
       <GuestLocationModal
-        isOpen={isGuestLocationOpen}
-        onClose={() => setIsGuestLocationOpen(false)}
+        isOpen={requiresGuestLocation || isGuestLocationOpen}
+        onClose={requiresGuestLocation ? () => {} : () => setIsGuestLocationOpen(false)}
+        required={requiresGuestLocation}
       />
 
       {/* Delivered Order Rating Prompt (logged-in users) */}
-      {user && <DeliveredOrderReviewPrompt user={user} />}
+      {!isLocationGateActive && user && <DeliveredOrderReviewPrompt user={user} />}
     </div>
   );
 }

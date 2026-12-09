@@ -52,8 +52,13 @@ customerApi.interceptors.response.use(
       request.headers.Authorization = `Bearer ${accessToken}`;
       return customerApi(request);
     } catch (refreshError) {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("user:unauthorized"));
+      const refreshStatus = Number(refreshError?.response?.status);
+      if (refreshStatus === 401 || refreshStatus === 403) {
+        TokenManager.clearToken("user");
+        if (typeof window !== "undefined") {
+          try { localStorage.removeItem("melachow_user_cache"); } catch {}
+          window.dispatchEvent(new Event("user:unauthorized"));
+        }
       }
       return Promise.reject(refreshError);
     }
