@@ -1,7 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Search, SlidersHorizontal, MapPin } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 export default function SearchBar() {
@@ -12,13 +11,8 @@ export default function SearchBar() {
   };
 
   return (
-    <motion.div
-      initial={{ y: 20, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ delay: 0.3, duration: 0.4 }}
-      whileHover={{ scale: 1.01 }}
-      whileTap={{ scale: 0.98 }}
-      className="mt-2 relative z-20 group"
+    <div
+      className="mt-2 relative z-20 group transition-transform active:scale-[0.98]"
       onClick={handleClick}
     >
       <div className="relative flex items-center bg-white dark:bg-zinc-900 rounded-2xl px-3 py-2.5 border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-300 cursor-pointer">
@@ -41,6 +35,6 @@ export default function SearchBar() {
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

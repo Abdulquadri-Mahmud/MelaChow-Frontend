@@ -25,9 +25,9 @@ export const useActivePromos = () => {
   const { data, isLoading } = useQuery({
     queryKey: ["active-promos"],
     queryFn: fetchActivePromos,
-    staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    staleTime: 300000,
+    gcTime: 1800000,
+    refetchOnWindowFocus: false,
     retry: false,
   });
 

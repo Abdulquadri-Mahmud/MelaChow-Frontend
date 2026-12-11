@@ -8,18 +8,18 @@ import { ChevronLeft, ChevronRight, ArrowRight, Sparkles } from "lucide-react";
 const BANNER_CACHE_KEY = "melachow_public_banners_v1";
 
 const readCachedBanners = () => {
-  if (typeof window === "undefined") return undefined;
+  if (typeof window === "undefined") return { data: undefined, savedAt: 0 };
   try {
     const raw = window.localStorage.getItem(BANNER_CACHE_KEY);
-    if (!raw) return undefined;
+    if (!raw) return { data: undefined, savedAt: 0 };
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed?.banners) && parsed.banners.length > 0) {
-      return parsed.banners;
+      return { data: parsed.banners, savedAt: Number(parsed.savedAt) || 0 };
     }
   } catch {
     // Ignore storage read errors
   }
-  return undefined;
+  return { data: undefined, savedAt: 0 };
 };
 
 const writeCachedBanners = (banners) => {
@@ -48,6 +48,8 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
   const [active, setActive] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
+  const [cachedBanners] = useState(() => readCachedBanners());
+
   const {
     data: banners,
     isLoading,
@@ -57,13 +59,14 @@ export default function DynamicBannerCarousel({ fallback: Fallback }) {
   } = useQuery({
     queryKey: ["public-banners"],
     queryFn: fetchBanners,
-    initialData: readCachedBanners,
-    initialDataUpdatedAt: 0,
+    initialData: cachedBanners.data,
+    initialDataUpdatedAt: cachedBanners.savedAt || 0,
     staleTime: 300000,
+    gcTime: 1800000,
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 8000),
     refetchOnReconnect: true,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
   });
 
   // Automatically recover as soon as the device regains connectivity or returns to foreground
