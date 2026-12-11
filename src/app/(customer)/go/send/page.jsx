@@ -29,6 +29,8 @@ import {
 import { goApi } from "@/lib/api/go";
 import { sanitizeNigerianPhoneInput, validateNigerianPhone } from "@/lib/nigerianPhone";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
+import { useModalBackHandler } from "@/app/hooks/useModalBackHandler";
+import { useLocationStore } from "@/app/store/userLocationStore";
 import {
   getDeliveryPosition,
   reverseGeocodeWithOpenStreetMap,
@@ -53,9 +55,12 @@ const SIZE_PRESETS = {
 export default function GoSendPage() {
   const router = useRouter();
   const { user: profileUser } = useUserStorage();
+  const { userLocation } = useLocationStore();
   const [step, setStep] = useState("form");
   const [policy, setPolicy] = useState(null);
   const [policyOpen, setPolicyOpen] = useState(false);
+  useModalBackHandler(policyOpen, () => setPolicyOpen(false), "go-send-policy");
+  useModalBackHandler(step === "quote", () => setStep("form"), "go-send-quote");
   const [walletKobo, setWalletKobo] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("paystack");
   const [pickupMatches, setPickupMatches] = useState([]);
@@ -206,6 +211,24 @@ export default function GoSendPage() {
       if (bal != null && Number.isFinite(Number(bal))) setWalletKobo(Number(bal));
     }).catch(() => null);
   }, []);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    if (
+      !form.pickupAddress &&
+      !form.pickupLat &&
+      userLocation?.addressLine &&
+      Number.isFinite(Number(userLocation?.lat)) &&
+      Number.isFinite(Number(userLocation?.lng))
+    ) {
+      setForm((f) => ({
+        ...f,
+        pickupAddress: userLocation.addressLine,
+        pickupLat: String(userLocation.lat),
+        pickupLng: String(userLocation.lng),
+      }));
+    }
+  }, [userLocation, form.pickupAddress, form.pickupLat]);
 
   const searchAddress = async (side, overrideQuery = null) => {
     const query = (overrideQuery != null ? overrideQuery : side === "pickup" ? form.pickupAddress : form.destinationAddress) || "";
@@ -415,6 +438,12 @@ export default function GoSendPage() {
   const proceedToPayment = async () => {
     if (isSendClosed) {
       setError(`MelaChow Go Send is currently closed.${operatingStatus?.nextOpenText ? ` ${operatingStatus.nextOpenText}.` : ""}`);
+      return;
+    }
+    if (!profileUser) {
+      const returnPath = "/go/send?resumeQuote=1";
+      try { window.sessionStorage.setItem("melachow_post_login_redirect", returnPath); } catch {}
+      router.push(`/auth/signin?redirect=${encodeURIComponent(returnPath)}`);
       return;
     }
     setBusy(true);

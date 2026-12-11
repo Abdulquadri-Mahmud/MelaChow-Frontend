@@ -49,6 +49,9 @@ export default function RootPage() {
     }
 
     if (pendingPaymentPath) {
+      if (typeof window !== "undefined") {
+        window.MelaChowNative?.onAppReady?.();
+      }
       router.replace(pendingPaymentPath);
       return undefined;
     }
@@ -97,6 +100,26 @@ export default function RootPage() {
             Verifying your payment...
           </p>
         </div>
+      </div>
+    );
+  }
+
+  if (process.env.NEXT_PUBLIC_MOBILE_BUILD === "true") {
+    return (
+      <div
+        className="fixed inset-0 flex items-center justify-center bg-[#EA580C]"
+        role="status"
+        aria-label="Opening MelaChow"
+      >
+        {hasCheckedSession && !isFetching && Boolean(error) && (
+          <div className="mx-5 max-w-sm rounded-2xl bg-white p-4 text-center shadow-xl">
+            <p className="text-sm font-semibold text-zinc-900">We couldn&apos;t connect to MelaChow.</p>
+            <p className="mt-1 text-xs text-zinc-600">Check your connection and try again.</p>
+            <button type="button" onClick={() => refetchProfile()} className="mt-3 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white">
+              Retry
+            </button>
+          </div>
+        )}
       </div>
     );
   }

@@ -10,6 +10,9 @@ import CustomerLogoutHandler from "./CustomerLogoutHandler";
 const GUEST_ALLOWED_ROUTES = [
     "/",
     "/home",
+    "/go",
+    "/go/shop",
+    "/go/send",
     "/orders",
     "/cart",
     "/support",

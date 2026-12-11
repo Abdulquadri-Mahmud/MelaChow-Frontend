@@ -12,7 +12,8 @@ import {
 import { getRecommendations } from "@/app/lib/api";
 import { getCoordinates, getDeliveryEtaLabel } from "@/app/lib/deliveryEta";
 import { getNearbyVendors } from "@/app/lib/userApi";
-import { useLocationStore } from "@/app/store/userLocationStore";
+import { useResolvedLocationContext } from "@/app/hooks/useResolvedLocationContext";
+import { optimizeImageUrl } from "@/app/lib/optimizeImageUrl";
 import { getVendorOpenAndCloseStatus } from "@/app/lib/vendor-time/OpenOrClose";
 import { useFoodModalStore } from "@/app/store/foodModalStore";
 import { setFoodDiscoveryContext } from "@/app/lib/analytics/discoveryAttribution";
@@ -60,8 +61,9 @@ const RecommendationCard = ({ food, customerAddress, nearbyVendor, discoverySour
             {/* Image Container */}
             <div className="relative h-[120px] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800">
                 <img
-                    src={food.image || "/placeholder.jpg"}
+                    src={optimizeImageUrl(food.image || "/placeholder.jpg", { width: 480 })}
                     alt={food.name}
+                    loading="lazy"
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                 />
                 
@@ -155,30 +157,18 @@ const RecommendationSection = ({ title, icon: Icon, items, customerAddress, near
 
 // --- Main Container ---
 export default function SmartRecommendations({ user }) {
-    const hasLoggedInEmptyAddresses = Boolean(user && (!Array.isArray(user.addresses) || user.addresses.length === 0));
-    const customerAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
-    const customerAddressId = customerAddress?._id || customerAddress?.id || null;
-    const { userLocation } = useLocationStore();
-    const savedCoords = getCoordinates(customerAddress);
-    const guestCoords =
-        !user && Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))
-            ? { lat: Number(userLocation.lat), lng: Number(userLocation.lng) }
-            : null;
-    const customerCoords = savedCoords || guestCoords;
-    const targetCity = hasLoggedInEmptyAddresses
-        ? ""
-        : user
-            ? (customerAddress?.city || customerAddress?.cityName || userLocation?.city || "")
-            : (userLocation?.city || "");
-    const targetState = hasLoggedInEmptyAddresses
-        ? ""
-        : user
-            ? (customerAddress?.state || customerAddress?.stateName || userLocation?.state || "")
-            : (userLocation?.state || "");
-    const canQueryNearby = !hasLoggedInEmptyAddresses && Boolean(customerAddressId || customerCoords || (targetCity && targetState));
+    const {
+        customerAddress,
+        customerAddressId,
+        customerCoords,
+        city: targetCity,
+        state: targetState,
+        canQueryNearby,
+        nearbyQueryKey,
+    } = useResolvedLocationContext(user);
 
     const { data: nearbyData } = useQuery({
-        queryKey: ["vendors-nearby", targetCity, targetState, customerAddressId, customerCoords?.lat, customerCoords?.lng],
+        queryKey: nearbyQueryKey,
         queryFn: () => getNearbyVendors({
             city: targetCity || undefined,
             state: targetState || undefined,
@@ -196,7 +186,7 @@ export default function SmartRecommendations({ user }) {
     );
 
     const { data: recommendations, isLoading, isError } = useQuery({
-        queryKey: ["smartRecommendations", targetCity, targetState, customerAddressId, customerCoords?.lat, customerCoords?.lng],
+        queryKey: ["smartRecommendations", targetCity, targetState, customerAddressId, customerCoords?.lat ?? null, customerCoords?.lng ?? null],
         queryFn: () => getRecommendations({
             city: targetCity || undefined,
             state: targetState || undefined,

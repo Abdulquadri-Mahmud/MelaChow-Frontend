@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -35,6 +36,7 @@ public class MainActivity extends BridgeActivity {
     private static final String KEY_IS_DARK = "is_dark";
     private static final int DARK_SURFACE_COLOR = Color.parseColor("#09090B");
     private static final int LIGHT_SURFACE_COLOR = Color.WHITE;
+    private static final int BRAND_LAUNCH_COLOR = Color.parseColor("#EA580C");
 
     private volatile boolean initialWebPageVisible = false;
     private volatile boolean isDarkTheme = false;
@@ -43,6 +45,27 @@ public class MainActivity extends BridgeActivity {
         initialWebPageVisible = true;
         clearStartupWebViewBackground();
     };
+
+    private boolean isDeepLinkLaunch(Intent intent) {
+        if (intent == null) return false;
+        Uri data = intent.getData();
+        return data != null
+            && "melachow".equalsIgnoreCase(data.getScheme())
+            && "app".equalsIgnoreCase(data.getHost())
+            && data.getPath() != null
+            && data.getPath().length() > 1;
+    }
+
+    private final class NativeAppBridge {
+        @JavascriptInterface
+        public void onAppReady() {
+            if (!initialWebPageVisible) {
+                initialWebPageVisible = true;
+                startupHandler.removeCallbacks(startupTimeout);
+                clearStartupWebViewBackground();
+            }
+        }
+    }
 
     private void clearStartupWebViewBackground() {
         runOnUiThread(() -> {
@@ -98,27 +121,28 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VoiceCallPlugin.class);
         VoiceCallFirebaseMessagingService.ensureCustomerNotificationChannels(this);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        boolean launchedFromDeepLink = isDeepLinkLaunch(getIntent());
+        if (launchedFromDeepLink) {
+            initialWebPageVisible = true;
+        }
         SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
         splashScreen.setKeepOnScreenCondition(() -> !initialWebPageVisible);
         bridgeBuilder.addWebViewListener(new WebViewListener() {
             @Override
-            public void onPageCommitVisible(WebView view, String url) {
-                if (bridge == null || url == null) return;
-                Uri local = Uri.parse(bridge.getLocalUrl());
-                Uri committed = Uri.parse(url);
-                if (local.getScheme().equals(committed.getScheme())
-                    && local.getHost().equals(committed.getHost())
-                    && local.getPort() == committed.getPort()) {
-                    initialWebPageVisible = true;
-                    startupHandler.removeCallbacks(startupTimeout);
-                    clearStartupWebViewBackground();
+            public void onPageLoaded(WebView webView) {
+                // Keep native splash until React mounts (via MelaChowNative.onAppReady),
+                // with a short post-load fallback so non-React pages never stall.
+                if (!initialWebPageVisible) {
+                    startupHandler.postDelayed(startupTimeout, 900);
                 }
             }
         });
         super.onCreate(savedInstanceState);
         isDarkTheme = getSharedPreferences(THEME_PREFS, MODE_PRIVATE).getBoolean(KEY_IS_DARK, false);
-        // Avoid leaving the system splash up indefinitely if the WebView fails.
-        startupHandler.postDelayed(startupTimeout, 8000);
+        // Safety cap so the system splash never hangs on slow devices.
+        if (!launchedFromDeepLink) {
+            startupHandler.postDelayed(startupTimeout, 2800);
+        }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         applySystemBarsTheme(isDarkTheme);
 
@@ -135,9 +159,10 @@ public class MainActivity extends BridgeActivity {
         ViewCompat.requestApplyInsets(content);
 
         if (bridge != null && bridge.getWebView() != null) {
-            // Keep the splash artwork visible only through the initial WebView startup gap.
+            bridge.getWebView().addJavascriptInterface(new NativeAppBridge(), "MelaChowNative");
+            // Keep the brand launch color visible until React's first paint; avoid white flash.
             if (!initialWebPageVisible) {
-                bridge.getWebView().setBackgroundResource(R.drawable.native_startup_background);
+                bridge.getWebView().setBackgroundColor(BRAND_LAUNCH_COLOR);
             }
             // Grant WebRTC microphone capture inside Capacitor WebView once RECORD_AUDIO is granted.
             bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(bridge) {

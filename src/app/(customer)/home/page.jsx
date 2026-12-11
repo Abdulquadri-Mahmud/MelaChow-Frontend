@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 import CategoryList from "@/app/components/Home_Components/Category";
 import HomeHeader from "@/app/components/Home_Components/HomeHeader";
 import SearchBar from "@/app/components/Home_Components/SearchBar";
@@ -14,6 +16,7 @@ import AddressModal from "@/app/modals/AddressModal";
 import DeliveredOrderReviewPrompt from "@/app/components/Home_Components/DeliveredOrderReviewPrompt";
 
 export default function HomePage() {
+  const queryClient = useQueryClient();
   const [mounted, setMounted] = useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const { user, isLoading, hasCheckedSession, hasCachedSession } = useUserStorage();
@@ -21,7 +24,16 @@ export default function HomePage() {
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    // Warm up public categories cache immediately while new users enter their address
+    void queryClient.prefetchQuery({
+      queryKey: ["categories_public"],
+      queryFn: async () => {
+        const res = await axios.get("/api/categories/public", { withCredentials: true, timeout: 20000 });
+        return res.data?.categories || [];
+      },
+      staleTime: 1000 * 60 * 60,
+    });
+  }, [queryClient]);
 
   useEffect(() => {
     if (user) {

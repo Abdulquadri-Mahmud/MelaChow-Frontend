@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from 'framer-motion';
 import { useCategories } from "@/app/hooks/useCategories";
+import { optimizeImageUrl } from "@/app/lib/optimizeImageUrl";
 import { ANALYTICS_EVENTS, trackEvent } from "@/app/lib/analytics/posthog";
 import {
     Flame,
@@ -91,15 +91,11 @@ export default function CategoryList() {
 
                 <div className="no-scrollbar flex snap-x gap-3 overflow-x-auto overscroll-x-contain px-3 pt-1 sm:gap-4 sm:px-4 sm:pt-2">
                     {visibleCategories.map((category, idx) => (
-                        <motion.button
+                        <button
+                            type="button"
                             key={category._id}
-                            initial={{ opacity: 0, x: 20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ delay: idx * 0.05, duration: 0.5 }}
-                            whileHover={{ y: -5, scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
                             onClick={() => handleCategoryClick(category, idx)}
-                            className={`flex flex-col items-center gap-2 min-w-[64px] sm:gap-3 sm:min-w-[85px] group snap-center`}
+                            className={`flex flex-col items-center gap-2 min-w-[64px] sm:gap-3 sm:min-w-[85px] group snap-center transition-transform duration-150 active:scale-95`}
                         >
                             {/* Icon/Image Container with Multi-layer Glow */}
                             <div className="relative">
@@ -122,8 +118,9 @@ export default function CategoryList() {
                                 >
                                     {category.image ? (
                                         <img
-                                            src={category.image}
+                                            src={optimizeImageUrl(category.image, { width: 200 })}
                                             alt={category.name}
+                                            loading="lazy"
                                             className="h-full w-full rounded-[22px] object-cover p-1 sm:rounded-[28px] sm:p-1.5"
                                         />
                                     ) : (
@@ -140,10 +137,7 @@ export default function CategoryList() {
 
                                     {/* Decorative Sparkle for Active */}
                                     {activeCategory === category.name && (
-                                        <motion.div
-                                            layoutId="activeCategoryDot"
-                                            className="absolute top-2 right-2 w-2.5 h-2.5 bg-white rounded-full z-10"
-                                        />
+                                        <div className="absolute top-2 right-2 w-2.5 h-2.5 bg-white rounded-full z-10" />
                                     )}
                                 </div>
                             </div>
@@ -158,7 +152,7 @@ export default function CategoryList() {
                             >
                                 {category.name}
                             </span>
-                        </motion.button>
+                        </button>
                     ))}
                 </div>
             </div>

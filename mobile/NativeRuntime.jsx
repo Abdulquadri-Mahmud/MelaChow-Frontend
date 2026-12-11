@@ -18,6 +18,7 @@ export default function NativeRuntime({ children }) {
 
   useEffect(() => {
     installTransport();
+    window.MelaChowNative?.onAppReady?.();
 
     let verificationStarted = false;
     let leftForPayment = false;
@@ -109,7 +110,7 @@ export default function NativeRuntime({ children }) {
           router.replace("/home/");
           return;
         }
-        if (canGoBack) window.history.back();
+        if (window.history.state?.melachowModal || canGoBack) window.history.back();
         else if (currentPath !== "/home") router.replace("/home/");
         else App.minimizeApp();
       });

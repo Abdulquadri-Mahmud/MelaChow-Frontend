@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BadgeCheck, Bike, Clock, MapPin, Package, Search, ShoppingBag, Store } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Bike, Clock, MapPin, Package, RefreshCw, Search, ShoppingBag, Store } from "lucide-react";
 
 const naira = (kobo) => `₦${Math.round(Number(kobo || 0) / 100).toLocaleString("en-NG")}`;
 
@@ -25,6 +25,8 @@ export default function LocalMarketsDirectory({
   onBrowseAllCatalogue,
   cartCount = 0,
   onOpenCart,
+  onRefresh,
+  refreshing = false,
 }) {
   const [query, setQuery] = useState("");
   const [vertical, setVertical] = useState("all");
@@ -68,6 +70,17 @@ export default function LocalMarketsDirectory({
                 <MapPin size={12} className="shrink-0 text-emerald-600" />
                 <span className="truncate">{selectedAddressLabel}</span>
               </span>
+            )}
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={refreshing}
+                aria-label="Refresh local markets"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-zinc-200 bg-white text-zinc-700 transition hover:border-orange-400 hover:text-orange-600 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+              </button>
             )}
             <Link
               href="/go/orders"

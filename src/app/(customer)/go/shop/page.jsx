@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 import { goApi } from "@/lib/api/go";
 import { useUserStorage } from "@/app/hooks/useUserStorage";
+import { useModalBackHandler } from "@/app/hooks/useModalBackHandler";
+import { useLocationStore } from "@/app/store/userLocationStore";
 import DeliveryPinField from "@/app/components/DeliveryPinField";
 import AddressAutocomplete from "@/app/components/AddressAutocomplete";
 import { getDeliveryPosition, reverseGeocodeWithOpenStreetMap } from "@/app/lib/deliveryGeolocation";
@@ -38,27 +40,31 @@ import ProductImageGallery from "@/app/components/go/ProductImageGallery";
 
 const CART_KEY = "melachow-go-shop-cart-v1";
 const GO_CATEGORIES_CACHE_KEY = "melachow_go_shop_categories_v1";
+const GO_PRODUCTS_CACHE_KEY = "melachow_go_shop_products_v1";
+const GO_MARKETS_CACHE_KEY = "melachow_go_shop_markets_v1";
 
-const readCachedGoCategories = () => {
+const readGoCache = (key, field, expectedCoordKey = null) => {
   if (typeof window === "undefined") return { data: undefined, savedAt: 0 };
   try {
-    const raw = window.localStorage.getItem(GO_CATEGORIES_CACHE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return { data: undefined, savedAt: 0 };
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed?.categories) && parsed.categories.length > 0) {
-      return { data: parsed.categories, savedAt: Number(parsed.savedAt) || 0 };
+    if (expectedCoordKey !== null && parsed?.coordKey !== expectedCoordKey) {
+      return { data: undefined, savedAt: 0 };
+    }
+    if (Array.isArray(parsed?.[field]) && parsed[field].length > 0) {
+      return { data: parsed[field], savedAt: Number(parsed.savedAt) || 0 };
     }
   } catch {}
   return { data: undefined, savedAt: 0 };
 };
 
-const writeCachedGoCategories = (categories) => {
-  if (typeof window === "undefined" || !Array.isArray(categories)) return;
+const writeGoCache = (key, field, value, coordKey = null) => {
+  if (typeof window === "undefined" || !Array.isArray(value)) return;
   try {
-    window.localStorage.setItem(
-      GO_CATEGORIES_CACHE_KEY,
-      JSON.stringify({ categories, savedAt: Date.now() })
-    );
+    const payload = { [field]: value, savedAt: Date.now() };
+    if (coordKey !== null) payload.coordKey = coordKey;
+    window.localStorage.setItem(key, JSON.stringify(payload));
   } catch {}
 };
 const naira = (kobo) => `₦${Math.round(Number(kobo || 0) / 100).toLocaleString()}`;
@@ -97,7 +103,8 @@ export default function GoShopPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user: profileUser } = useUserStorage();
-  const cachedCats = useMemo(() => readCachedGoCategories(), []);
+  const { userLocation } = useLocationStore();
+  const cachedCats = useMemo(() => readGoCache(GO_CATEGORIES_CACHE_KEY, "categories"), []);
   const {
     data: categories = [],
     isLoading: categoriesLoading,
@@ -107,7 +114,7 @@ export default function GoShopPage() {
     queryFn: async () => {
       const res = await goApi.categories();
       const list = Array.isArray(res?.categories) ? res.categories : [];
-      if (list.length > 0) writeCachedGoCategories(list);
+      if (list.length > 0) writeGoCache(GO_CATEGORIES_CACHE_KEY, "categories", list);
       return list;
     },
     initialData: cachedCats.data,
@@ -119,9 +126,6 @@ export default function GoShopPage() {
     refetchOnWindowFocus: false,
   });
 
-  const [products, setProducts] = useState([]);
-  const [markets, setMarkets] = useState([]);
-  const [marketsLoading, setMarketsLoading] = useState(true);
   const [selectedMarketId, setSelectedMarketId] = useState("");
   const [closedSheetOpen, setClosedSheetOpen] = useState(false);
   const [showStickyMarketBar, setShowStickyMarketBar] = useState(false);
@@ -131,6 +135,70 @@ export default function GoShopPage() {
   const [isGuest, setIsGuest] = useState(false);
   const [walletKobo, setWalletKobo] = useState(null);
   const [addressId, setAddressId] = useState("");
+
+  const defaultProfileAddr = useMemo(
+    () => (profileUser?.addresses || []).find((a) => a.isDefault) || profileUser?.addresses?.[0] || null,
+    [profileUser]
+  );
+  const activeAddrObj = useMemo(
+    () => addresses.find((a) => (a.id || a._id) === addressId) || defaultProfileAddr,
+    [addresses, addressId, defaultProfileAddr]
+  );
+  const marketLat = Number(activeAddrObj?.coordinates?.lat ?? activeAddrObj?.latitude ?? userLocation?.lat);
+  const marketLng = Number(activeAddrObj?.coordinates?.lng ?? activeAddrObj?.longitude ?? userLocation?.lng);
+  const hasMarketCoords = Number.isFinite(marketLat) && Number.isFinite(marketLng);
+  const marketCoordKey = hasMarketCoords ? `${marketLat.toFixed(3)},${marketLng.toFixed(3)}` : "default";
+
+  const cachedMarkets = useMemo(
+    () => readGoCache(GO_MARKETS_CACHE_KEY, "markets", marketCoordKey),
+    [marketCoordKey]
+  );
+  const {
+    data: markets = [],
+    isLoading: marketsLoadingRaw,
+    isFetching: marketsFetching,
+    refetch: refetchMarkets,
+  } = useQuery({
+    queryKey: ["go_shop_markets", marketCoordKey],
+    queryFn: async () => {
+      const marketParams = hasMarketCoords ? { lat: marketLat, lng: marketLng } : {};
+      const res = await goApi.markets(marketParams);
+      const list = Array.isArray(res?.markets) ? res.markets : [];
+      writeGoCache(GO_MARKETS_CACHE_KEY, "markets", list, marketCoordKey);
+      return list;
+    },
+    initialData: cachedMarkets.data,
+    initialDataUpdatedAt: cachedMarkets.savedAt || 0,
+    staleTime: 1000 * 60 * 3, // Cache markets for 3 mins unless location changes or refreshed
+    gcTime: 1000 * 60 * 30,
+    retry: 1,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: false,
+  });
+  const marketsLoading = marketsLoadingRaw && markets.length === 0;
+
+  const cachedProducts = useMemo(() => readGoCache(GO_PRODUCTS_CACHE_KEY, "products"), []);
+  const {
+    data: products = [],
+    isLoading: productsLoadingRaw,
+    refetch: refetchProducts,
+  } = useQuery({
+    queryKey: ["go_shop_products"],
+    queryFn: async () => {
+      const res = await goApi.products();
+      const list = Array.isArray(res?.products) ? res.products : [];
+      if (list.length > 0) writeGoCache(GO_PRODUCTS_CACHE_KEY, "products", list);
+      return list;
+    },
+    initialData: cachedProducts.data,
+    initialDataUpdatedAt: cachedProducts.savedAt || 0,
+    staleTime: 1000 * 60 * 5,
+    gcTime: 1000 * 60 * 30,
+    retry: 2,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: false,
+  });
+  const loading = productsLoadingRaw && products.length === 0;
   const [showAddAddress, setShowAddAddress] = useState(false);
   const [newAddressLine, setNewAddressLine] = useState("");
   const [newAddressCoords, setNewAddressCoords] = useState(null);
@@ -166,9 +234,14 @@ export default function GoShopPage() {
   });
   const [review, setReview] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("paystack");
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [checkingOutStoreId, setCheckingOutStoreId] = useState(null);
+
+  useModalBackHandler(showFilters, () => setShowFilters(false), "go-shop-filters");
+  useModalBackHandler(Boolean(selectedProduct), () => setSelectedProduct(null), "go-shop-product");
+  useModalBackHandler(requestOpen, () => setRequestOpen(false), "go-shop-request");
+  useModalBackHandler(cartOpen, () => setCartOpen(false), "go-shop-cart");
+  useModalBackHandler(closedSheetOpen, () => setClosedSheetOpen(false), "go-shop-closed");
   const setError = (msg) => {
     if (msg) toast.error(msg);
   };
@@ -210,23 +283,6 @@ export default function GoShopPage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      try {
-        const [prodRes, mktRes] = await Promise.all([
-          goApi.products(),
-          goApi.markets().catch(() => ({ markets: [] })),
-        ]);
-        if (!active) return;
-        setProducts(prodRes.products || []);
-        setMarkets(mktRes.markets || []);
-      } catch (err) {
-        if (active) setError(err.response?.data?.message || "Could not load MelaChow Go Shop catalogue.");
-      } finally {
-        if (active) {
-          setLoading(false);
-          setMarketsLoading(false);
-        }
-      }
-
       try {
         const [addrRes, walletRes] = await Promise.all([
           goApi.myAddresses().catch((err) => {
@@ -833,6 +889,11 @@ export default function GoShopPage() {
           onSelectMarket={selectMarket}
           cartCount={cartCount}
           onOpenCart={() => setCartOpen(true)}
+          refreshing={marketsFetching}
+          onRefresh={() => {
+            refetchMarkets();
+            refetchProducts();
+          }}
         />
       ) : (
         <>
@@ -842,6 +903,11 @@ export default function GoShopPage() {
           onFocusSearch={() => searchInputRef.current?.focus()}
           cartCount={cartCount}
           onOpenCart={() => setCartOpen(true)}
+          refreshing={marketsFetching}
+          onRefresh={() => {
+            refetchMarkets();
+            refetchProducts();
+          }}
         />
 
       {/* Compact Fixed Header + Category Tabs when scrolled past the Market Hero */}
@@ -2114,7 +2180,9 @@ export default function GoShopPage() {
                                       ? "Store Closed"
                                       : isStoreLoading
                                         ? "Calculating..."
-                                        : "Checkout Store"}
+                                        : isGuest
+                                          ? "Sign in to Checkout"
+                                          : "Checkout Store"}
                                   </span>
                                   {!isStoreLoading && !isClosed && <ArrowRight size={14} />}
                                 </button>

@@ -1,11 +1,10 @@
 // Rendered in the exported HTML before the mobile React bundle hydrates.
-// Keep this neutral (never splash artwork) so deep links like Paystack
-// /verify-payment returns never flash the startup splash screen.
-// Cold-start splash is handled natively by Android SplashScreen + RootPage.
+// Keep this matched to the native #EA580C Android launch surface so cold boots
+// never flash a white screen between the native splash and first React paint.
 export default function StartupFallback() {
   return (
     <div
-      className="fixed inset-0 bg-white dark:bg-zinc-950"
+      className="fixed inset-0 bg-[#EA580C]"
       role="status"
       aria-label="Loading MelaChow"
     />

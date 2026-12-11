@@ -31,6 +31,8 @@ import { getNearbyVendors } from "@/app/lib/userApi";
 import { getCoordinates, getDeliveryEtaLabel } from "@/app/lib/deliveryEta";
 import { getVendorOpenAndCloseStatus } from "@/app/lib/vendor-time/OpenOrClose";
 import { useLocationStore } from "@/app/store/userLocationStore";
+import { useResolvedLocationContext } from "@/app/hooks/useResolvedLocationContext";
+import { optimizeImageUrl } from "@/app/lib/optimizeImageUrl";
 import { ANALYTICS_EVENTS, trackEvent } from "@/app/lib/analytics/posthog";
 import { setRestaurantDiscoveryContext } from "@/app/lib/analytics/discoveryAttribution";
 
@@ -93,7 +95,7 @@ const VendorCard = ({ vendor, customerAddress, fullWidth = false, discoverySourc
       }`}>
         {vendor.image ? (
           <Image
-            src={vendor.image}
+            src={optimizeImageUrl(vendor.image, { width: 480 })}
             alt={vendor.storeName}
             fill
             sizes={fullWidth ? "(max-width: 768px) 100vw, 800px" : "(max-width: 640px) 75vw, 280px"}
@@ -257,26 +259,15 @@ export default function VendorList({ user, onOpenGuestLocation }) {
   const filterFreeDelivery =
     searchParams.get("freeDelivery") === "true" ||
     searchParams.get("promo") === "free-delivery";
-  const hasLoggedInEmptyAddresses = Boolean(user && (!Array.isArray(user.addresses) || user.addresses.length === 0));
-  const customerAddress = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0];
-  const customerAddressId = customerAddress?._id || customerAddress?.id || null;
-  const savedCoords = getCoordinates(customerAddress);
-  const guestCoords =
-    !user && Number.isFinite(Number(userLocation?.lat)) && Number.isFinite(Number(userLocation?.lng))
-      ? { lat: Number(userLocation.lat), lng: Number(userLocation.lng) }
-      : null;
-  const customerCoords = savedCoords || guestCoords;
-  const resolvedCity = hasLoggedInEmptyAddresses
-    ? ""
-    : user
-      ? (customerAddress?.city || customerAddress?.cityName || userLocation?.city || "")
-      : (userLocation?.city || "");
-  const resolvedState = hasLoggedInEmptyAddresses
-    ? ""
-    : user
-      ? (customerAddress?.state || customerAddress?.stateName || userLocation?.state || "")
-      : (userLocation?.state || "");
-  const canQueryNearby = !hasLoggedInEmptyAddresses && Boolean(customerAddressId || customerCoords || (resolvedCity && resolvedState));
+  const {
+    customerAddress,
+    customerAddressId,
+    customerCoords,
+    city: resolvedCity,
+    state: resolvedState,
+    canQueryNearby,
+    nearbyQueryKey,
+  } = useResolvedLocationContext(user);
 
   React.useEffect(() => {
     setMounted(true);
@@ -289,7 +280,7 @@ export default function VendorList({ user, onOpenGuestLocation }) {
   }, [user, syncWithUserAddress]);
 
   const { data: responseData, isLoading, isError } = useQuery({
-    queryKey: ["vendors-nearby", resolvedCity, resolvedState, customerAddressId, customerCoords?.lat, customerCoords?.lng],
+    queryKey: nearbyQueryKey,
     queryFn: () =>
       getNearbyVendors({
         city: resolvedCity || undefined,

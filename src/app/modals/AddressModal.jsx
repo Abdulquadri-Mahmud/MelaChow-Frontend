@@ -12,6 +12,8 @@ import { normalizeAddress, normalizeUserAddresses } from "../lib/addressUtils";
 import { getDeliveryPosition, reverseGeocodeWithOpenStreetMap } from "../lib/deliveryGeolocation";
 import AddressAutocomplete from "../components/AddressAutocomplete";
 import { useLocationStore } from "../store/userLocationStore";
+import { getNearbyVendors } from "../lib/userApi";
+import { getRecommendations } from "../lib/api";
 
 const subscribe = () => () => {};
 const hasCoordinates = (address) =>
@@ -107,31 +109,50 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
     }
   };
 
+  const prefetchHomeFeeds = (pin, place = null) => {
+    const lat = Number(pin?.lat);
+    const lng = Number(pin?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const city = place?.city || "";
+    const state = place?.state || "";
+    void queryClient.prefetchQuery({
+      queryKey: ["vendors-nearby", city, state, null, lat, lng],
+      queryFn: () => getNearbyVendors({ city: city || undefined, state: state || undefined, lat, lng }),
+      staleTime: 5 * 60 * 1000,
+    });
+    void queryClient.prefetchQuery({
+      queryKey: ["smartRecommendations", city, state, null, lat, lng],
+      queryFn: () => getRecommendations({ city: city || undefined, state: state || undefined, lat, lng }),
+      staleTime: 5 * 60 * 1000,
+    });
+  };
+
   const useCurrentLocation = async () => {
     setLocating(true);
     setShowAddNew(true);
-    setAddressLine("");
-    setCoordinates(null);
-    setResolvedLocation(null);
     setLocationError("");
     try {
       const { coords } = await getDeliveryPosition();
       const pin = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
-      let location;
-      try {
-        location = await reverseGeocodeWithOpenStreetMap(pin);
-      } catch {
-        throw new Error("OpenStreetMap could not generate an address for this location. Try again or search for an address.");
-      }
-      if (!location?.addressLine?.trim()) {
-        throw new Error("OpenStreetMap could not generate an address for this location. Try again or search for an address.");
-      }
       setCoordinates(pin);
-      setResolvedLocation(location);
-      setAddressLine(location.addressLine.trim());
-      toast.success("Address generated from your location");
+      prefetchHomeFeeds(pin);
+      try {
+        const location = await reverseGeocodeWithOpenStreetMap(pin);
+        if (location?.addressLine?.trim()) {
+          setResolvedLocation(location);
+          setAddressLine(location.addressLine.trim());
+          prefetchHomeFeeds(pin, location);
+          toast.success("Address and GPS coordinates captured");
+        } else {
+          setResolvedLocation({ provider: "openstreetmap", locationSource: "device_gps" });
+          toast.success("GPS pinned! Enter your street or area name.");
+        }
+      } catch {
+        setResolvedLocation({ provider: "openstreetmap", locationSource: "device_gps" });
+        toast.success("GPS pinned! Enter your street or area name.");
+      }
     } catch (error) {
-      const message = error.message || "Could not get an address from your current location.";
+      const message = error.message || "Could not get your GPS location. Search your address below.";
       setLocationError(message);
       toast.error(message, { duration: 6000 });
     } finally {
@@ -193,7 +214,6 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
       useLocationStore.getState().syncWithUserAddress(updatedUser);
       setIsOpen(false);
       toast.success("Delivery location saved", { id: toastId });
-      void queryClient.invalidateQueries({ queryKey: ["userProfile"] });
       void queryClient.invalidateQueries({ queryKey: ["vendors-nearby"] });
       void queryClient.invalidateQueries({ queryKey: ["smartRecommendations"] });
     } catch (error) {
@@ -388,7 +408,10 @@ export default function AddressModal({ user, isOpen, setIsOpen, required = false
                         setLocationError("");
                       }}
                       onPlaceSelect={(place) => {
-                        if (place?.coordinates) setCoordinates(place.coordinates);
+                        if (place?.coordinates) {
+                          setCoordinates(place.coordinates);
+                          prefetchHomeFeeds(place.coordinates, place);
+                        }
                         setResolvedLocation(place);
                         if (place?.addressLine) setAddressLine(place.addressLine);
                       }}
